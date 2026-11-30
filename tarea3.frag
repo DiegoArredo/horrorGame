@@ -1,15 +1,15 @@
 #version 330
 
 // ============================================================================
-// tarea3.frag — ETAPA B: Múltiples luces simultáneas + Atenuación cuadrática
+// tarea3.frag - ETAPA B: Multiples luces simultaneas + Atenuacion cuadratica
 //
-// [ORIGEN] Copia directa de `shaders/textured_mesh_lit.frag` (equipo docente / Aux 10),
-//          combinada con tu cono `smoothstep` y `u_toggleLight` de `tarea2.frag`.
-// [CAMBIOS MÍNIMOS RESPECTO A textured_mesh_lit.frag]:
-//   1. `uniform bool u_toggleLight` (de tarea2.frag) para prender/apagar la linterna con F.
-//   2. En computeSpotLight: `normalize(fragPos - light.position)` + `smoothstep` (de tarea2.frag).
-//   3. En difusa de PointLight y SpotLight: `abs(dot(...))` para iluminar billboards desde 360°.
-//   4. Umbral de descarte por transparencia: `texel.a < 0.1`.
+// [ORIGEN] Copia directa de shaders/textured_mesh_lit.frag (equipo docente / Aux 10),
+//          combinada con el cono smoothstep y u_toggleLight de tarea2.frag.
+// [CAMBIOS MINIMOS RESPECTO A textured_mesh_lit.frag]:
+//   1. uniform bool u_toggleLight (de tarea2.frag) para prender/apagar linterna con F.
+//   2. En computeSpotLight: normalize(fragPos - light.position) + smoothstep (de tarea2.frag).
+//   3. En difusa de PointLight y SpotLight: abs(dot(...)) para iluminar billboards en 360 grados.
+//   4. Umbral de descarte por transparencia: texel.a < 0.1.
 // ============================================================================
 
 in vec3 fragPos;
@@ -18,7 +18,7 @@ in vec3 fragNormal;
 
 out vec4 outColor;
 
-// Material (idéntico a shaders/textured_mesh_lit.frag)
+// Material (identico a shaders/textured_mesh_lit.frag)
 struct Material {
     vec3 diffuse;
     vec3 ambient;
@@ -41,7 +41,7 @@ struct DirectionalLight {
 
 uniform DirectionalLight u_dirLight;
 
-// Luces puntuales (Fogatas con atenuación cuadrática)
+// Luces puntuales (Fogatas con atenuacion cuadratica)
 const int MAX_POINT_LIGHTS = 16;
 uniform int u_numPointLights;
 
@@ -57,7 +57,7 @@ struct PointLight {
 
 uniform PointLight u_pointLights[MAX_POINT_LIGHTS];
 
-// Luz foco / Spotlight (Linterna 360° con atenuación cuadrática)
+// Luz foco / Spotlight (Linterna 360 con atenuacion cuadratica)
 const int MAX_SPOT_LIGHTS = 16;
 uniform int u_numSpotLights;
 
@@ -95,7 +95,7 @@ vec3 computePointLight(vec3 normal, vec3 viewDir, PointLight light) {
 
     vec3 ambient = light.ambient * u_material.ambient;
 
-    // abs(dot) permite iluminar billboards planos por delante y por detrás (360°)
+    // abs(dot) permite iluminar billboards planos por delante y por detras (360)
     vec3 lightDir = normalize(lightVec);
     float diff = abs(dot(normal, lightDir));
     vec3 diffuse = light.diffuse * (diff * u_material.diffuse);
@@ -122,7 +122,7 @@ vec3 computeSpotLight(vec3 normal, vec3 viewDir, SpotLight light) {
     float spec = pow(max(dot(normal, halfwayDir), 0.0f), u_material.shininess);
     vec3 specular = light.specular * (spec * u_material.specular);
 
-    // Efecto foco tomado de tu tarea2.frag: vector desde la luz hacia el fragmento + smoothstep
+    // Efecto foco tomado de tarea2.frag: vector desde la luz al fragmento + smoothstep
     vec3 lightToFragment = normalize(fragPos - light.position);
     float angle = dot(lightToFragment, normalize(light.direction));
     float intensity = smoothstep(light.outerCutOff, light.cutOff, angle);
@@ -144,13 +144,13 @@ void main()
     // 1. Luz ambiental nocturna (DirectionalLight)
     result += computeDirectionalLight(normal, viewDir, u_dirLight);
 
-    // 2. Luces puntuales cálidas de las Fogatas (PointLights)
+    // 2. Luces puntuales calidas de las Fogatas (PointLights)
     if (u_numPointLights > 0 && u_numPointLights <= MAX_POINT_LIGHTS) {
         for (int i = 0; i < u_numPointLights; i++)
             result += computePointLight(normal, viewDir, u_pointLights[i]);
     }
 
-    // 3. Linterna 360° del jugador (SpotLight, prendida/apagada con tecla F)
+    // 3. Linterna 360 del jugador (SpotLight, prendida/apagada con tecla F)
     if (u_toggleLight && u_numSpotLights > 0 && u_numSpotLights <= MAX_SPOT_LIGHTS) {
         for (int i = 0; i < u_numSpotLights; i++)
             result += computeSpotLight(normal, viewDir, u_spotLights[i]);
