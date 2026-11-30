@@ -27,10 +27,10 @@ Este documento es tu referencia de estudio personal. Para cada parte que hoy exi
 
 ---
 
-## 2. Primitivas y Pivotes (`myUtils/myShapes.py`)
+## 2. Primitivas y Pivotes (`utils/shapes.py` y `GroundedSquare` en `slender.py`)
 
 ### Fuente en el curso / T2
-- [T3Mine/utils/shapes.py](file:///c:/Users/Diego/Desktop/GráficaT3/T3Mine/utils/shapes.py#L51-L73) (`Square`), usado en auxiliares como [aux8/p2.py](file:///c:/Users/Diego/Desktop/GráficaT3/CC3501/auxiliares2026-1/aux8/p2.py#L111-L118) (`"rug"`).
+- [utils/shapes.py](file:///home/arre/Documents/GraficaT3/horrorGame/utils/shapes.py#L51-L73) (`Square`), usado en auxiliares como [aux8/p2.py](file:///home/arre/Documents/GraficaT3/CC3501/auxiliares2026-1/aux8/p2.py#L111-L118) (`"rug"`).
 
 ### Cómo funcionaba originalmente
 `shapes.Square` define un cuadrado de `1×1` **parado en el plano XY (`z = 0`)** con su origen local `(0, 0, 0)` en el **centro**:
@@ -44,10 +44,10 @@ Este documento es tu referencia de estudio personal. Para cada parte que hoy exi
 ```
 Toda rotación y escalado en `SceneGraph` ocurre alrededor del origen local `(0, 0, 0)` del mesh.
 
-### Qué adaptamos en `T3Mine/` y por qué
-Creamos [myUtils/myShapes.py](file:///c:/Users/Diego/Desktop/GráficaT3/T3Mine/myUtils/myShapes.py) (dejando `utils/shapes.py` original intacto) con **solo 2 primitivas**:
-1. **`Square` (copiado igual):** lo usamos para el piso `"ground"` porque queremos el terreno centrado en `(0, 0, 0)`. Como nace vertical en XY, le aplicamos `rotation=[-np.pi / 2, 0.0, 0.0]` para acostarlo horizontal en XZ (`y = 0`) y `scale=[60.0, 60.0, 1.0]`. Al rotarlo `-90°` en X, su normal `(0, 0, 1)` pasa a `(0, +1, 0)` (mira hacia arriba) y el culling no lo descarta.
-2. **`GroundedSquare` (adaptación):** corre `y` de `[-0.5, 0.5]` a **`[0.0, 1.0]`**:
+### Qué adaptamos en `horrorGame/` y por qué
+Usamos `shapes.Square` directamente de `utils/shapes.py` sin modificarlo, y definimos en [slender.py](file:///home/arre/Documents/GraficaT3/horrorGame/slender.py#L14-L32) un solo diccionario pequeño **`GroundedSquare`**:
+1. **`shapes.Square` (oficial del curso):** lo usamos para el piso `"ground"` porque queremos el terreno centrado en `(0, 0, 0)`. Como nace vertical en XY, le aplicamos `rotation=[-np.pi / 2, 0.0, 0.0]` para acostarlo horizontal en XZ (`y = 0`) y `scale=[60.0, 60.0, 1.0]`. Al rotarlo `-90°` en X, su normal `(0, 0, 1)` pasa a `(0, +1, 0)` (mira hacia arriba) y el culling no lo descarta.
+2. **`GroundedSquare` (en `slender.py`):** es el mismo `shapes.Square`, solo corriendo `y` de `[-0.5, 0.5]` a **`[0.0, 1.0]`**:
    ```python
    'position': [
        -0.5, 0.0, 0.0,
@@ -112,11 +112,11 @@ Además, como `textures.py` aplica `FLIP_TOP_BOTTOM`, en OpenGL `v = 0` siempre 
 
 ---
 
-## 5. Grafo de Escena y Optimización (`myUtils/mySceneGraph.py` e `init_mapa`)
+## 5. Grafo de Escena Oficial (`utils/scene_graph.py` e `init_mapa`)
 
 ### Fuente en el curso / T2
-- [T3Mine/utils/scene_graph.py](file:///c:/Users/Diego/Desktop/GráficaT3/T3Mine/utils/scene_graph.py) (código docente).
-- Grafo por grupos padre/hijo visto en [aux7/P2.py](file:///c:/Users/Diego/Desktop/GráficaT3/CC3501/auxiliares2026-1/aux7/P2.py#L94-L165).
+- [utils/scene_graph.py](file:///home/arre/Documents/GraficaT3/horrorGame/utils/scene_graph.py) (código docente usado directamente sin modificar, igual que en T2 y todos los auxiliares).
+- Grafo por grupos padre/hijo visto en [aux7/P2.py](file:///home/arre/Documents/GraficaT3/CC3501/auxiliares2026-1/aux7/P2.py#L94-L165).
 
 ### Cómo funciona `SceneGraph` por dentro
 Usa `networkx.DiGraph`:
@@ -124,24 +124,12 @@ Usa `networkx.DiGraph`:
 - `draw()` hace **una sola pasada `edge_dfs`** en el orden en que los nodos fueron agregados:
   - Si un nodo tiene `light`, sube sus uniforms al shader y hace `continue`.
   - Si tiene `mesh`, sube `u_material`, bindea la textura, sube `u_model` y llama `mesh.draw()`.
-  - **Consecuencia clave:** agregamos `night_light`, `flashlight` y `campfires` **antes** que `ground`, `houses`, `notes`, `trees` y `enemy` para que todas las luces ya estén actualizadas en el shader antes de dibujar el mapa.
+  - **Consecuencia clave:** agregamos `night_light`, `flashlight`, `player_light` y `campfires` **antes** que `player`, `ground`, `houses`, `notes`, `trees` y `enemy` para que todas las luces ya estén actualizadas en el shader antes de dibujar el mapa.
 
-### Qué optimizamos en [myUtils/mySceneGraph.py](file:///c:/Users/Diego/Desktop/GráficaT3/T3Mine/myUtils/mySceneGraph.py) y por qué
-Al poblar el mapa con ~48 nodos, el `utils/scene_graph.py` docente caía a **~18.2 FPS (`54.89 ms/frame`)** por dos fallos internos:
-
-1. **Reinicialización de VBOs en `add_node()`** ([líneas 42–45](file:///c:/Users/Diego/Desktop/GráficaT3/T3Mine/myUtils/mySceneGraph.py#L42-L45)):
-   ```python
-   # Antes (docente): recreaba el buffer en GPU en cada uno de los 24 árboles y 8 notas
-   mesh.init_gpu_data(pipeline)
-
-   # Después (mySceneGraph): lo sube UNA sola vez y todos los nodos lo comparten
-   if mesh.gpu_data is None:
-       mesh.init_gpu_data(pipeline)
-   ```
-2. **Subida redundante de la cámara en `draw()`** ([líneas 122–125](file:///c:/Users/Diego/Desktop/GráficaT3/T3Mine/myUtils/mySceneGraph.py#L122-L125) y [190–199](file:///c:/Users/Diego/Desktop/GráficaT3/T3Mine/myUtils/mySceneGraph.py#L190-L199)):
-   - Antes, adentro del `for` de los 48 nodos, llamaba en **cada vuelta** a `current_pipeline.use()`, `camera.get_view()` (`tr.lookAt`) y `camera.get_projection()` (`tr.perspective`).
-   - Ahora calcula `view_mat` y `proj_mat` **una sola vez antes del `for`** y solo llama `use()` + sube ambas matrices cuando cambia el pipeline (reseteando `active_pipeline = None` tras procesar luces).
-   - **Ganancia medida:** bajó de **54.89 ms (~18.2 FPS)** a **24.42 ms (~41.0 FPS)** — **2.25× más rápido** dejando `utils/scene_graph.py` original intacto.
+### Simplificación de estilo T2 (`slender.py` y `tarea3.vert`)
+- Se descartó mantener copias propias en `myUtils/` y se volvió a importar directamente `from utils.scene_graph import SceneGraph` y `from utils import shapes` (como en `tarea2.py`), corriendo a ~35 FPS fluidos.
+- `tarea3.vert` quedó idéntico a `tarea2.vert` (sin uniforms sin uso).
+- En `slender.py` se priorizó código simple y directo al estilo T2/auxiliares: `np.random.uniform`, `distancia_xz()` con `np.sqrt`, `if/else` explícitos en `update_player()` / `resolve_collisions()` / `update_enemy()` y sin indexación avanzada de NumPy.
 
 ---
 
@@ -287,4 +275,4 @@ Al presionar la tecla **`R`** (`on_key_press` en [t3.py](file:///c:/Users/Diego/
 - **¿Cómo funciona la atenuación cuadrática?** Fórmula `1.0 / (constant + linear * d + quadratic * d^2)` calculada por fragmento en `computePointLight` y `computeSpotLight` a partir de `length(light.position - fragPos)`.
 - **¿Cómo detectas y resuelves colisiones?** Con `CollisionManager` y `AABB` de `utils/colliders.py` (detección discreta en árboles y casas) + respuesta por eje de mínima penetración en XZ (`pen_x` vs `pen_z`), y distancia euclidiana (`np.linalg.norm`) para recolectar las 8 notas.
 - **¿Por qué usaste `discard` además de `GL_BLEND`?** Porque con `GL_DEPTH_TEST` activo, un píxel con `alpha = 0` igual escribiría en el Z-buffer y taparía árboles o enemigos que estén detrás; `discard` evita que ese fragmento escriba color **ni** profundidad.
-- **¿Qué optimizaste en `mySceneGraph.py`?** Evitar reinicializar VBOs en `add_node()` cuando un `Model` ya está en GPU (`if mesh.gpu_data is None`) y sacar `get_view()` / `get_projection()` / `pipeline.use()` fuera del bucle por nodo en `draw()`, pasando de 18.2 a 41.0 FPS.
+- **¿Cómo haces la cinemática inicial?** Con `bezierCurve(t, P0, P1, P2, P3)` (copiada de `aux11/P1.py`) moviendo `top_camera.position` durante 6 segundos hasta `P3 = [0, 4.5, 3.8]`, donde engancha sin saltos con la cámara de juego.

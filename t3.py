@@ -8,21 +8,21 @@ from pyglet.gl import *  # type: ignore
 from pyglet.window import Window, key
 
 from slender import *
-from myUtils import myShapes
-from myUtils.mySceneGraph import SceneGraph
+from utils import shapes
 from utils.drawables import DirectionalLight, Material, Model, PointLight, SpotLight
+from utils.scene_graph import SceneGraph
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
 
-WIDTH = 1366    
+WIDTH = 1366
 HEIGHT = 768
+
 
 class Controller(Window):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
-      
         self.time = 0
 
         # Teclas de movimiento
@@ -31,18 +31,16 @@ class Controller(Window):
         self.up = False
         self.down = False
 
-
         self.pipeline = None
         self.textures = {}
 
-
-        # listas de objetos del mapa (se llenan en init_mapa)
+        # Listas de objetos del mapa (se llenan en init_mapa)
         self.campfires = []
         self.houses = []
         self.notes = []
         self.trees = []
 
-        # colisiones y progreso de partida (Etapa C)
+        # Colisiones y progreso de partida (Etapa C)
         self.collision_manager = None
         self.notes_collected = 0
         self.game_state = "CINEMATICA"
@@ -52,66 +50,66 @@ class Controller(Window):
         self.enemy_direction = 1
         self.in_safe_zone = False
 
-        # cinemática inicial (curva de Bézier) y HUD 2D (Etapa E)
+        # Cinemática inicial (curva de Bézier) y HUD 2D (Etapa E)
         self.cinematic_t = 0.0
         self.hud = {}
 
-        
+        # Dirección horizontal del jugador (1 = derecha, -1 = izquierda)
         self.direction = 1
 
-        #variable para pausa
+        # Variable para pausa
         self.paused = False
 
-        #variable para el dt
+        # Variable para el dt
         self.dt = 0
 
-        # variable para el toggle de la luz (tecla F) y posición del mouse para linterna 360°
+        # Variable para el toggle de la luz (tecla F) y posición del mouse para linterna 360°
         self.light = True
         self.mouse_x = WIDTH / 2.0
         self.mouse_y = HEIGHT * 0.75  # parte apuntando hacia adelante (-Z)
 
+
 if __name__ == "__main__":
 
-    controller = Controller( WIDTH, HEIGHT, "Slender?" )
+    controller = Controller(WIDTH, HEIGHT, "Slender?")
 
     # Inicializa shaders y diccionario controller.textures (slender.py)
     init_controller(controller)
 
     # Cámara 2.5D inclinada 50° mirando hacia abajo desde atrás del jugador
-    top_camera = MyCam(np.array([0.0, 4.5, 3.8], dtype=np.float32))
+    top_camera = MyCam(np.array([0.0, 4.5, 3.8]))
     top_camera.pitch = -np.radians(50.0)
     top_camera.resize(WIDTH, HEIGHT)
     top_camera.update()
 
-    # --- 0. PISO (Square acostado en XZ usando el tile oscuro (1, 4) de tileset.png 11x7) ---
+    # --- 0. PISO (shapes.Square oficial acostado en XZ, tile oscuro (1, 4) de tileset.png 11x7) ---
     ground_mesh = Model(
-        myShapes.Square["position"],
+        shapes.Square["position"],
         get_sprite_uv(col=1, gl_row=4, cols=11, rows=7),
-        index_data=myShapes.Square["indices"],
-        normal_data=myShapes.Square["normal"],
+        index_data=shapes.Square["indices"],
+        normal_data=shapes.Square["normal"],
     )
-
 
     # --- 1. MESH BASE (imágenes completas sin recorte: casas, etc.) ---
     base_mesh = Model(
-        myShapes.GroundedSquare["position"],
-        myShapes.GroundedSquare["uv"],
-        index_data=myShapes.GroundedSquare["indices"],
-        normal_data=myShapes.GroundedSquare["normal"]
+        GroundedSquare["position"],
+        GroundedSquare["uv"],
+        index_data=GroundedSquare["indices"],
+        normal_data=GroundedSquare["normal"],
     )
 
     # Models estáticos recortados desde sus sprite sheets (1 cuadro fijo)
     tree_mesh = Model(
-        myShapes.GroundedSquare["position"],
+        GroundedSquare["position"],
         get_sprite_uv(col=0, gl_row=3, cols=16, rows=4),
-        index_data=myShapes.GroundedSquare["indices"],
-        normal_data=myShapes.GroundedSquare["normal"]
+        index_data=GroundedSquare["indices"],
+        normal_data=GroundedSquare["normal"],
     )
     note_mesh = Model(
-        myShapes.GroundedSquare["position"],
+        GroundedSquare["position"],
         get_sprite_uv(col=0, gl_row=15, cols=14, rows=25),
-        index_data=myShapes.GroundedSquare["indices"],
-        normal_data=myShapes.GroundedSquare["normal"]
+        index_data=GroundedSquare["indices"],
+        normal_data=GroundedSquare["normal"],
     )
 
     # Animación de las 3 fogatas (Custom Fires-Mild.png: 12 cols x 1 fila)
@@ -130,8 +128,8 @@ if __name__ == "__main__":
     # Material mate base requerido por shaders/textured_mesh_lit.frag (como en aux10/P5.py)
     mat = Material(ambient=[1.0, 1.0, 1.0], diffuse=[1.0, 1.0, 1.0], specular=[0.05, 0.05, 0.05], shininess=8.0)
 
-    # El grafo de escena a usar, con su cámara por defecto
-    # Orden: primero luces (night_light, flashlight, campfires) y luego el resto del mundo
+    # El grafo de escena oficial del curso, con su cámara por defecto
+    # Orden: primero luces (night_light, flashlight, player_light, campfires) y luego el resto del mundo
     world = SceneGraph(top_camera)
 
     # 1. Luz direccional nocturna casi negra (no se ve al enemigo sin alumbrarlo)
@@ -195,7 +193,7 @@ if __name__ == "__main__":
         cull_face=False,
     )
 
-    # Piso horizontal: Square nace vertical en XY, así que se rota -90° en X para acostarlo en XZ
+    # Piso horizontal: shapes.Square nace vertical en XY, así que se rota -90° en X para acostarlo en XZ
     world.add_node(
         "ground",
         mesh=ground_mesh,
@@ -233,16 +231,15 @@ if __name__ == "__main__":
 
     world.update()
 
-
-    # ============================= NO MODIFICAR on_key_press ============================
+    # ============================= on_key_press ============================
     @controller.event
     def on_key_press(symbol, modifiers):
 
-        #Key presses para pausar "p"
+        # Pausar con "p"
         if symbol == key.P:
             controller.paused = not controller.paused
 
-        #Key presses para toggle de luz "f"
+        # Toggle de luz con "f"
         if symbol == key.F:
             controller.light = not controller.light
 
@@ -267,6 +264,7 @@ if __name__ == "__main__":
 
         if symbol == key.S or symbol == key.DOWN:
             controller.down = True
+
     # ============================ on_key_release ============================
     @controller.event
     def on_key_release(symbol, modifiers):
@@ -295,7 +293,7 @@ if __name__ == "__main__":
 
         controller.time += dt
         controller.dt = dt
-        
+
         # Cinemática inicial (curva de Bézier) vs partida activa
         if controller.game_state == "CINEMATICA":
             update_cinematic(top_camera, controller)
@@ -321,18 +319,21 @@ if __name__ == "__main__":
         se_mueve = (controller.game_state == "JUGANDO") and (
             controller.left or controller.right or controller.up or controller.down
         )
-        frames = player_walk if se_mueve else player_idle
+        if se_mueve:
+            frames = player_walk
+        else:
+            frames = player_idle
         world["player"]["mesh"] = frames[int(controller.time * 10) % len(frames)]
 
         # Animación del fuego de las 3 fogatas (desfasadas entre sí)
-        for i, cf in enumerate(controller.campfires):
+        for i in range(len(controller.campfires)):
+            cf = controller.campfires[i]
             idx_cf = (int(controller.time * 10) + i * 4) % len(campfire_frames)
             world[cf["sprite"]]["mesh"] = campfire_frames[idx_cf]
 
         world.update()
 
-
-    # ============================ on_draw()============================
+    # ============================ on_draw() ============================
     @controller.event
     def on_draw():
 

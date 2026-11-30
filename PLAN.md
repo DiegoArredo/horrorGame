@@ -2,28 +2,25 @@
 
 Meta: **7.0 (nota máxima)** en Tarea 3 CC3501 ("Slender?": Survival Horror 2.5D Pixel Art).
 
-## 1. Desglose de Pauta (7.0 pts)
+## 1. Desglose de Pauta Oficial (`Tarea3.pdf` — mínimo 6.0 pts + 1.0 base = 7.0)
 
-| Estado | Ítem de Pauta | Pts | Implementación en `T3Mine/` |
-| :---: | :--- | :---: | :--- |
-| ✅ | **Sprite Sheets + Animación UV** | **1.0** | `player_sheet.png` (12×2), `enemy_sheet.png` (6×2), `Custom Fires-Mild.png` (12×1) con `get_sprite_uv` + `crear_animacion` |
-| ✅ | **Mapa Procedural + Scene Graph Jerárquico** | **1.0** | `myUtils/mySceneGraph.py`, `myUtils/myShapes.py`, `init_mapa()` (3 fogatas, 2 casas, 8 notas, 24 árboles) |
-| ✅ | **Múltiples Tipos de Luz Simultáneos** | **2.0** | `DirectionalLight` (`night_light`) + `SpotLight` 360° con mouse (`flashlight`, tecla `F`) + 3 `PointLight` en fogatas + `PointLight` halo cercano (`player_light`) |
-| ✅ | **Atenuación Cuadrática Física** | **1.5** | `1.0 / (kc + kl*d + kq*d^2)` en `tarea3.frag` para linterna, halo y fogatas |
-| ✅ | **Colisiones AABB + Distancias Euclidianas** | **1.5** | `init_colliders()`, `resolve_collisions()` (AABB `utils/colliders.py` + mínima penetración XZ) y `update_notes()` (8 notas + estado `"VICTORIA"`) |
-| ✅ | **IA Summoner + Zonas Seguras + Reinicio** | *Core* | `update_enemy()` (`ACECHANDO` / `PERSIGUIENDO` / `HUYENDO` / `GAME_OVER`, velocidad y detección escalando con notas, zonas seguras `r=4.0`) + `reset_game()` (tecla `R`) |
-| ✅ | **Trayectorias Curvas Bézier (`Hardcore` `Tarea3.pdf`) + HUD 2D** | **2.5** | `bezierCurve()` (`aux11/P1.py`) + `update_cinematic()` (vuelo 3D sobre el bosque, saltable con `SPACE`) + `init_hud()`/`draw_hud()` con `pyglet.text.Label` (`aux10/P4.py`) |
-| ⬜ | **Audio `pyglet.media` (`Bonus` `Tarea3.pdf`) + Imagen Grafo + README** | **0.5** | **Etapa F:** ambiente nocturno + SFX `.wav`, imagen PNG del grafo de escena y cierre final de `README.txt` |
+| Estado | Componente Técnico Exacto (`Tarea3.pdf`) | Categoría | Pts | Implementación en `horrorGame/` |
+| :---: | :--- | :--- | :---: | :--- |
+| ✅ | **Mapeo de Texturas de un Atlas** | Principiante | **1.0** | `player_sheet.png` (12×2), `enemy_sheet.png` (6×2), `Custom Fires-Mild.png` (12×1), `tileset.png`, `items`, `trees` con `get_sprite_uv` + `crear_animacion` |
+| ✅ | **Detección y Respuesta Discreta de Colisiones** | Intermedio | **1.5** | `init_colliders()`, `resolve_collisions()` (`utils/colliders.py` + mínima penetración XZ) y `update_notes()` (8 notas + `"VICTORIA"`) |
+| ✅ | **Luz Posicional con atenuación cuadrática por distancia** | Intermedio | **1.5** | `1.0 / (constant + linear*d + quadratic*d^2)` en `tarea3.frag` para las 3 fogatas, el halo cercano y la linterna |
+| ✅ | **Múltiples fuentes de luz de distinto tipo y en Simultáneo** | Experto | **2.0** | `DirectionalLight` (`night_light`) + `SpotLight` 360° con mouse (`flashlight`, tecla `F`) + 3 `PointLight` en fogatas + `PointLight` halo cercano (`player_light`) |
+| ✅ | **Trayectorias Curvas (Bézier / Splines)** | Hardcore | **2.5** | `bezierCurve()` (`aux11/P1.py`) + `update_cinematic()` (vuelo 3D sobre el bosque, saltable con `SPACE`) + HUD 2D (`pyglet.text.Label`, `aux10/P4.py`) |
+| ⬜ | **Implementar dinámica novedosa (música, efecto visual, mecánica, etc.)** | Bonus | **0.5** | IA Summoner + zonas seguras en fogatas + **Etapa F:** audio `pyglet.media` (ambiente, música tensa por cercanía, notas y linterna) |
+| **Total** | *Cumple Hardcore + Intermedio + Experto (mínimo pedido: 6.0 pts)* | | **8.5 / 9.0** | Falta **Etapa F**: audio `.wav`, imagen PNG del grafo de escena y cierre de `README.txt` |
 
 ---
 
-## 2. Arquitectura Actual (`T3Mine/`)
+## 2. Arquitectura Actual (`horrorGame/`)
 
-- **`t3.py`**: Ventana `Controller` (1366×768), `SceneGraph`, creación de mallas/animaciones, grafo de escena (luces primero, luego geometría), eventos teclado/mouse y loop `update(dt)`.
-- **`slender.py`**: Carga de texturas (`GL_NEAREST`), `get_sprite_uv`, `crear_animacion`, `buscar_pos`, `init_mapa`, `init_lights`, `update_player`, `update_camera`, `update_flashlight` (yaw 360° con `np.arctan2(mouse_x - W/2, -(mouse_y - H/2))`), `update_campfires` (flicker + animación llamas).
-- **`myUtils/myShapes.py`**: Solo `Square` (piso) y `GroundedSquare` (base en `y = 0..1`, `x = -0.5..0.5`).
-- **`myUtils/mySceneGraph.py`**: Copia de `utils/scene_graph.py` con 2 mejoras marcadas `# [T3]` (evita reinicializar VBOs si `mesh.gpu_data is not None`; calcula `view_mat`/`proj_mat` una vez por frame y solo cambia pipeline cuando cambia). Subió FPS de ~18.2 a ~41.0.
-- **`tarea3.vert` / `tarea3.frag`**: Comentarios 100% ASCII. `tarea3.frag` combina `shaders/textured_mesh_lit.frag` + `u_toggleLight` y `smoothstep` de T2 + `abs(dot(...))` bilateral para billboards + `if (texel.a < 0.1) discard;`.
+- **`t3.py`**: Ventana `Controller` (1366×768), `utils.scene_graph.SceneGraph` oficial, `utils.shapes.Square` oficial, creación de mallas/animaciones, grafo de escena (luces primero, luego geometría), eventos teclado/mouse y loop `update(dt)`.
+- **`slender.py`**: Primitiva `GroundedSquare`, `distancia_xz`, carga de texturas (`GL_NEAREST`), `get_sprite_uv`, `crear_animacion`, `buscar_pos`, `init_mapa`, `init_colliders`, `update_player`, `resolve_collisions`, `update_notes`, `update_enemy`, `reset_game`, `update_camera`, `bezierCurve`, `update_cinematic`, `init_hud`, `draw_hud`, `update_lights` y `MyCam`.
+- **`tarea3.vert` / `tarea3.frag`**: Comentarios 100% ASCII. `tarea3.vert` es idéntico a `tarea2.vert`. `tarea3.frag` combina `shaders/textured_mesh_lit.frag` + `u_toggleLight` y `smoothstep` de T2 + `abs(dot(...))` bilateral para billboards + `if (texel.a < 0.1) discard;`.
 - **Assets recortados y centrados (`assets/textures/`)**:
   - `player_sheet.png`: `288×64`, `12×2` celdas de `24×32` (fila GL 1 = Idle, fila GL 0 = Walk).
   - `enemy_sheet.png`: `144×88`, `6×2` celdas de `24×44` (fila GL 1 = Idle, fila GL 0 = Move).

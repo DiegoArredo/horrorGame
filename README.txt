@@ -16,14 +16,15 @@ CONTROLES (en desarrollo)
 
 ESTRUCTURA DEL PROYECTO
 -----------------------
-  t3.py            : archivo principal (Controller, SceneGraph, teclado y loop),
-                     adaptado directamente desde mi tarea2.py.
-  slender.py       : funciones auxiliares y lógica del juego, adaptado desde
-                     mi invaders.py de la Tarea 2.
-  myUtils/         : versiones limpias y propias de las utilidades del proyecto
-                     (`myShapes.py` con las primitivas usadas y `mySceneGraph.py`
-                     con correcciones de optimización al grafo docente).
-  utils/           : módulos provistos por el equipo docente sin modificar.
+  t3.py            : archivo principal (Controller, SceneGraph oficial, teclado
+                     y loop), adaptado directamente desde mi tarea2.py.
+  slender.py       : funciones auxiliares, primitiva GroundedSquare y lógica del
+                     juego, adaptado desde mi invaders.py de la Tarea 2.
+  tarea3.vert      : vertex shader (copia directa de tarea2.vert del curso).
+  tarea3.frag      : fragment shader basado en shaders/textured_mesh_lit.frag
+                     del curso + foco smoothstep y toggle de mi tarea2.frag.
+  utils/           : módulos provistos por el equipo docente sin modificar
+                     (scene_graph.py, shapes.py, colliders.py, camera.py, etc.).
 
 ================================================================================
  DECLARACIÓN DE USO DE IA (Política de Integración Supervisada - IS)
@@ -43,10 +44,11 @@ Detalle de asistencia por componente:
      vertex shader, optando por mantener el enfoque de la Tarea 2 sin modificar
      el vertex shader ni `scene_graph.py`.
 
-2. Primitivas limpias (`myUtils/myShapes.py`):
-   - `Square`: copiado de `utils/shapes.py` (para el suelo).
-   - `GroundedSquare`: único cuadrado vertical con base en `y = 0`, reutilizado
-     por todas las entidades (jugador, enemigo, árboles, fogatas, casas y notas).
+2. Primitivas (`utils/shapes.py` y `GroundedSquare` en `slender.py`):
+   - `shapes.Square`: primitiva oficial del curso sin modificar (para el suelo).
+   - `GroundedSquare`: definido en `slender.py` como copia de `shapes.Square`
+     desplazado 0.5 en Y (base en `y = 0`), reutilizado por todas las entidades
+     (jugador, enemigo, árboles, fogatas, casas y notas).
 
 3. Carga de cuadros de animación y limpieza de sprite sheets (`slender.py`, `t3.py` y `assets/textures/`):
    - Preprocesamiento con Pillow de `player_sheet.png` (`288x64`, 12x2 cuadros de
@@ -63,7 +65,7 @@ Detalle de asistencia por componente:
 4. Piso, diccionario de texturas, movimiento WASD y cámara 2.5D (`slender.py` y `t3.py`):
    - `init_controller()`: carga de shaders y diccionario `controller.textures`
      con `GL_NEAREST` (`tileset`, `warden`, `summoner`).
-   - Nodo `"ground"` en `t3.py`: `myShapes.Square` rotado `-90°` en X para
+   - Nodo `"ground"` en `t3.py`: `shapes.Square` oficial rotado `-90°` en X para
      acostarlo en el plano XZ usando el tile de tierra oscura `(1, 4)` de `tileset.png`.
    - `update_player()` y `update_camera()` en `slender.py`: movimiento normalizado
      en XZ con WASD + cámara `MyCam` inclinada `-50°` siguiendo al jugador con
@@ -74,36 +76,16 @@ Detalle de asistencia por componente:
    - Carga en `controller.textures` de `tree1`, `tree2`, `campfire`, `items` y `house`.
    - `buscar_pos()` e `init_mapa()`: colocación procedural sin superposiciones de
      3 fogatas (animadas con `crear_animacion(12, 1, ...)`), 2 casas, 8 notas y
-     24 árboles organizados en grupos jerárquicos del `SceneGraph` (`campfires`,
-     `houses`, `notes`, `trees`), ordenando las futuras ramas de luces antes del suelo.
+     24 árboles organizados en grupos jerárquicos del `SceneGraph` oficial
+     (`campfires`, `houses`, `notes`, `trees`), ordenando las ramas de luces antes del suelo.
 
-6. [Optimización] Diagnóstico de cuello de botella en `utils/scene_graph.py` y
-   creación de `myUtils/mySceneGraph.py`:
-   - Contexto: al poblar el mapa con ~48 nodos (24 árboles, 8 notas, 3 fogatas,
-     2 casas, suelo, jugador y enemigo), el juego corría lento (~18.2 FPS,
-     54.89 ms/frame). Le consulté a la IA cómo mejorar los FPS y me ayudó a
-     perfilar el loop de render e identificar dos fallos de optimización en el
-     `SceneGraph` provisto por el curso (`utils/scene_graph.py`):
-     1. Reinicialización redundante en GPU en `add_node()` (línea 42):
-        `mesh.init_gpu_data(pipeline)` se ejecutaba incondicionalmente en cada
-        llamada a `add_node()`, recreando y sobreescribiendo el buffer en GPU
-        24 veces para `tree_mesh` y 8 veces para `note_mesh` al reutilizar un
-        mismo `Model`. Se corrigió en `myUtils/mySceneGraph.py` verificando
-        `if mesh.gpu_data is None:` antes de inicializar.
-     2. Recálculo y subida redundante de la cámara en `draw()` (líneas 180-191):
-        dentro del ciclo `for src, dst in edges:` que recorre todos los nodos
-        del grafo, el código original llamaba a `current_pipeline.use()`,
-        `camera.get_view()` (`tr.lookAt`) y `camera.get_projection()`
-        (`tr.perspective`) en cada nodo del frame, repitiendo el cálculo y la
-        transferencia de matrices 4x4 a OpenGL decenas de veces por frame
-        aunque la cámara solo cambia una vez por actualización y todos los
-        nodos comparten el mismo `pipeline`. Se corrigió calculando `view_mat`
-        y `proj_mat` una sola vez antes del ciclo y activando/subiendo el
-        pipeline únicamente cuando `current_pipeline` cambia (reseteando el
-        pipeline activo después de procesar nodos de luz).
-   - Resultado medido en la misma escena de 48 nodos (Intel Arc Graphics):
-     se pasó de 54.89 ms/frame (~18.2 FPS) a 24.42 ms/frame (~41.0 FPS), una
-     mejora de 2.25x manteniendo `utils/scene_graph.py` original intacto.
+6. [Simplificación] Uso exclusivo de módulos oficiales del curso (`utils/`):
+   - Se verificó que `utils/scene_graph.py` y `utils/shapes.py` provistos por el
+     equipo docente corren de forma fluida (~35 FPS) sin necesidad de mantener
+     copias modificadas en una carpeta aparte (`myUtils/` eliminada).
+   - Se dejó `tarea3.vert` idéntico a `tarea2.vert` (sin uniforms sin uso) y se
+     simplificó `slender.py` al estilo directo de la Tarea 2 y auxiliares
+     (`np.random.uniform`, `np.sqrt`, `if/else` explícitos y `distancia_xz()`).
 
 7. [Etapa B] Múltiples fuentes de luz simultáneas y atenuación cuadrática
    (`tarea3.frag`, `slender.py` y `t3.py`):
