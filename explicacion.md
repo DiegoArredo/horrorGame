@@ -192,9 +192,72 @@ donde $d = \|\text{light.position} - \text{fragPos}\|$. A mayor $k_q$ (`quadrati
 
 ---
 
-## 7. Checklist Rápido para Defensa Oral / Corrección
+## 7. Colisiones AABB y Recolección de 8 Notas (`slender.py` y `t3.py`)
 
-- **¿Cómo logras múltiples luces simultáneas?** `DirectionalLight` (noche) + `SpotLight` (linterna 360° móvil) + 3 `PointLight` (fogatas fijas con flicker), todas evaluadas en el mismo `main()` de `tarea3.frag` y gestionadas por `SceneGraph`.
+### Fuentes en el curso / T2
+- **Motor de colisiones docente:** [T3Mine/utils/colliders.py](file:///c:/Users/Diego/Desktop/GráficaT3/T3Mine/utils/colliders.py) (`AABB` y `CollisionManager`, sin modificar).
+- **Resolución de empuje por mínima penetración:** `MyCam.resolve_collision` en `CC3501/auxiliares2026-1/aux10/P5.py` (líneas 96–119, también embebido en `PLAN.md`).
+- **Ocultado de entidades recolectadas/destruidas:** `scale = [0, 0, 0]` de tu `invaders.py` (Tarea 2).
+
+### Cómo funcionaba originalmente en `utils/colliders.py` y `aux10/P5.py`
+1. `AABB(name, min, max)` guarda un tamaño local (`minSize`, `maxSize`) y al llamar `set_position(pos)` desplaza la caja a `min = pos + minSize` y `max = pos + maxSize`.
+2. `detect_collision_with_aabb(other)` prueba solapamiento simultáneo en los 3 ejes (`X`, `Y`, `Z`).
+3. `CollisionManager` almacena todas las cajas; `check_collision("player")` retorna la lista de nombres de todos los obstáculos con los que se solapa `"player"`.
+4. En `aux10/P5.py`, para sacar al jugador del obstáculo se calculaban las dos distancias de salida opuestas:
+   ```python
+   d1 = collider.min - self.collider.max   # vector de salida hacia el lado negativo (-X, -Y, -Z)
+   d2 = collider.max - self.collider.min   # vector de salida hacia el lado positivo (+X, +Y, +Z)
+   ```
+   Luego `aux10/P5.py` elegía entre el vector `d1` completo o `d2` completo comparando `norm(d1) < norm(d2)`, y tomaba el eje de menor `abs(dist[i])`.
+
+### Qué adaptamos en `T3Mine/` y por qué
+1. **`init_colliders(controller)`** ([slender.py](file:///c:/Users/Diego/Desktop/GráficaT3/T3Mine/slender.py#L186-L209)):
+   - Registra `player` (`±0.35` en XZ, `y` en `[0, 1.4]`), los 24 troncos de árbol (`±0.45`, más angosto que la copa para poder pasar bajo el follaje) y las 2 casas (`[-hx, 0, -hz]` a `[hx, 2*hy, 0.25]`).
+   - **Por qué `z_max = 0.25` en casas:** las casas son billboards `GroundedSquare` inclinados `-40°` hacia `-Z` (su puerta/base apoya en `z = 0` y su techo cae hacia `-Z`). Dejar el frente en `+0.25` hace que el jugador se detenga justo en la fachada y no ante un muro invisible adelantado.
+2. **`resolve_collisions(world, controller)`** ([slender.py](file:///c:/Users/Diego/Desktop/GráficaT3/T3Mine/slender.py#L238-L275)):
+   - Se llama en `t3.py` justo después de `update_player()` y **antes** de `update_camera()` / `update_lights()` para evitar que la cámara o la linterna vibren al chocar contra un tronco o muro.
+   - **Mejora importante respecto a `aux10/P5.py` (esquinas de cajas rectangulares):** en `aux10/P5.py` comparar `norm(d1) < norm(d2)` funciona en cubos `1×1×1`, pero en una casa rectangular ancha (`5.0 × 1.25`), si entras rozando la esquina frontal-izquierda (`+Z` pequeño, `-X` grande), `norm(d1)` puede ser menor que `norm(d2)` y teletransportarte lateralmente en `X` en vez de empujarte suavemente por `+Z`.
+   - Solución en 2 líneas usando exactamente los mismos `d1` y `d2`: elegir el signo más corto **por cada eje de forma independiente** y luego empujar por el eje menor:
+     ```python
+     pen_x = d1[0] if abs(d1[0]) < abs(d2[0]) else d2[0]
+     pen_z = d1[2] if abs(d1[2]) < abs(d2[2]) else d2[2]
+     ```
+   - Así el jugador se desliza limpiamente por las paredes y esquinas de cualquier casa o árbol sin teletransportes, y además solo resolvemos en el plano horizontal `(X, Z)` (sin empujarlo hacia el cielo en `Y`).
+3. **`update_notes(world, controller)`** ([slender.py](file:///c:/Users/Diego/Desktop/GráficaT3/T3Mine/slender.py#L278-L304)):
+   - Anima cada nota no recogida con levitación senoidal `y = 0.25 + 0.12 * sin(time * 3 + i)` para que destaque al iluminarla.
+   - Mide la **distancia euclidiana** en el plano XZ: `np.linalg.norm(player_xz - note_xz) < 1.2`.
+   - Al recogerla: marca `collected = True`, oculta el nodo con `scale = [0, 0, 0]` (idéntico a tu T2), incrementa `controller.notes_collected` y al llegar a `8/8` cambia `controller.game_state = "VICTORIA"` (congelando el movimiento del jugador).
+
+---
+
+## 8. IA del Summoner, Zonas Seguras en Fogatas y Reinicio (`slender.py` y `t3.py`)
+
+### Fuentes y nivel de procedencia
+- **Animación y espejado horizontal (`enemy_idle` / `enemy_walk`, `scale.x`):** mismo patrón de Nivel 1 (`crear_animacion` + `update_player`) adaptado desde tu Tarea 2.
+- **Distancias euclidianas (`np.linalg.norm`):** matemática vectorial estándar usada en todo `CC3501` (`utils/colliders.py`, `aux10/P5.py`).
+- **Máquina de estados finitos (`update_enemy`) y `reset_game`:** lógica de juego de Nivel 3 (Política IS), mantenida en funciones simples al estilo `invaders.py`.
+
+### Cómo funciona `update_enemy()` ([slender.py](file:///c:/Users/Diego/Desktop/GráficaT3/T3Mine/slender.py#L308-L398))
+En cada frame mientras `game_state == "JUGANDO"`, evalúa las distancias euclidianas en el plano XZ en orden de prioridad:
+1. **Repulsión de fogatas (Zonas Seguras):**
+   - Si el jugador está dentro de `safe_radius = 4.0` de cualquiera de las 3 fogatas, se marca `controller.in_safe_zone = True`.
+   - Si el Summoner entra dentro de `safe_radius + 0.5` (`4.5`) de alguna fogata, o si el jugador está en zona segura y el Summoner está a menos de `9.0` unidades de esa fogata, cambia a **`HUYENDO`** y retrocede por el vector normalizado `enemy_xz - cf_xz` (`speed * 1.15`). Si ya está lejos (`>= 9.0`), espera en **`ACECHANDO`** en la oscuridad.
+2. **Captura (`GAME_OVER`):**
+   - Fuera de zona segura, si `‖player_xz - enemy_xz‖ < 0.9`, cambia `controller.game_state = "GAME_OVER"` y detiene la partida.
+3. **Persecución con tensión progresiva (`PERSIGUIENDO` vs `ACECHANDO`):**
+   - `speed = 2.6 + 0.30 * notes_collected` (el jugador corre a `6.0`, así que siempre es justo pero cada nota aumenta la presión).
+   - `detect_radius = 14.0 + 2.5 * notes_collected` (al inicio puedes evitarlo a distancia; con más notas te detecta desde casi todo el bosque).
+   - Si se mueve, cambia `world["enemy"]["mesh"]` a `enemy_walk` y ajusta `scale.x` según el signo de `move_xz[0]`; si está quieto en `ACECHANDO`, muestra `enemy_idle`.
+
+### Cómo funciona `reset_game()` ([slender.py](file:///c:/Users/Diego/Desktop/GráficaT3/T3Mine/slender.py#L401-L426))
+Al presionar la tecla **`R`** (`on_key_press` en [t3.py](file:///c:/Users/Diego/Desktop/GráficaT3/T3Mine/t3.py#L243-L245)), devuelve al jugador a `(0, 0, 0)` (sincronizando su AABB en `collision_manager`), al Summoner a `(8, 0, -8)`, restaura las 8 notas (`collected = False`, escala `[0.75, 0.75, 1.0]`) y deja `notes_collected = 0` y `game_state = "JUGANDO"`.
+
+---
+
+## 9. Checklist Rápido para Defensa Oral / Corrección
+
+- **¿Cómo logras múltiples luces simultáneas?** `DirectionalLight` (noche) + `SpotLight` (linterna 360° móvil) + 3 `PointLight` (fogatas fijas con flicker) + `PointLight` halo cercano al jugador, todas evaluadas en el mismo `main()` de `tarea3.frag` y gestionadas por `SceneGraph`.
 - **¿Cómo funciona la atenuación cuadrática?** Fórmula `1.0 / (constant + linear * d + quadratic * d^2)` calculada por fragmento en `computePointLight` y `computeSpotLight` a partir de `length(light.position - fragPos)`.
+- **¿Cómo detectas y resuelves colisiones?** Con `CollisionManager` y `AABB` de `utils/colliders.py` (detección discreta en árboles y casas) + respuesta por eje de mínima penetración en XZ (`pen_x` vs `pen_z`), y distancia euclidiana (`np.linalg.norm`) para recolectar las 8 notas.
 - **¿Por qué usaste `discard` además de `GL_BLEND`?** Porque con `GL_DEPTH_TEST` activo, un píxel con `alpha = 0` igual escribiría en el Z-buffer y taparía árboles o enemigos que estén detrás; `discard` evita que ese fragmento escriba color **ni** profundidad.
 - **¿Qué optimizaste en `mySceneGraph.py`?** Evitar reinicializar VBOs en `add_node()` cuando un `Model` ya está en GPU (`if mesh.gpu_data is None`) y sacar `get_view()` / `get_projection()` / `pipeline.use()` fuera del bucle por nodo en `draw()`, pasando de 18.2 a 41.0 FPS.

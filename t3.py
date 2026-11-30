@@ -42,6 +42,16 @@ class Controller(Window):
         self.notes = []
         self.trees = []
 
+        # colisiones y progreso de partida (Etapa C)
+        self.collision_manager = None
+        self.notes_collected = 0
+        self.game_state = "JUGANDO"
+
+        # IA del Summoner y zonas seguras en fogatas (Etapa D)
+        self.enemy_state = "ACECHANDO"
+        self.enemy_direction = 1
+        self.in_safe_zone = False
+
         
         self.direction = 1
 
@@ -201,6 +211,7 @@ if __name__ == "__main__":
         "note": note_mesh,
     }
     init_mapa(world, controller, meshes)
+    init_colliders(controller)
 
     world.add_node(
         "enemy",
@@ -228,6 +239,10 @@ if __name__ == "__main__":
         #Key presses para toggle de luz "f"
         if symbol == key.F:
             controller.light = not controller.light
+
+        # Reiniciar partida con "r"
+        if symbol == key.R:
+            reset_game(world, controller)
 
         if symbol == key.A or symbol == key.LEFT:
             controller.left = True
@@ -269,8 +284,16 @@ if __name__ == "__main__":
         controller.time += dt
         controller.dt = dt
         
-        # Movimiento WASD del jugador, cámara y luces (slender.py)
-        update_player(world, controller)
+        # Movimiento WASD, colisiones AABB, recolección de notas e IA (solo si está jugando)
+        if controller.game_state == "JUGANDO":
+            update_player(world, controller)
+            resolve_collisions(world, controller)
+            update_notes(world, controller)
+            if controller.game_state == "JUGANDO":
+                update_enemy(world, controller, enemy_idle, enemy_walk)
+        else:
+            world["enemy"]["mesh"] = enemy_idle[int(controller.time * 8) % len(enemy_idle)]
+
         update_camera(top_camera, dt, world)
         update_lights(world, controller)
 
@@ -278,13 +301,12 @@ if __name__ == "__main__":
         controller.pipeline.use()
         controller.pipeline["u_toggleLight"] = controller.light
 
-        # Animación del jugador (walk si se mueve, idle si está quieto)
-        se_mueve = controller.left or controller.right or controller.up or controller.down
+        # Animación del jugador (walk si se mueve y está jugando, idle si está quieto)
+        se_mueve = (controller.game_state == "JUGANDO") and (
+            controller.left or controller.right or controller.up or controller.down
+        )
         frames = player_walk if se_mueve else player_idle
         world["player"]["mesh"] = frames[int(controller.time * 10) % len(frames)]
-
-        # Animación del enemigo (idle por ahora; cuando hagamos la IA cambiará a enemy_walk)
-        world["enemy"]["mesh"] = enemy_idle[int(controller.time * 8) % len(enemy_idle)]
 
         # Animación del fuego de las 3 fogatas (desfasadas entre sí)
         for i, cf in enumerate(controller.campfires):

@@ -7,7 +7,9 @@
 CONTROLES (en desarrollo)
 -------------------------
   W A S D / Flechas : movimiento del jugador en el plano XZ
+  Mouse             : apuntar linterna 360°
   F                 : prender / apagar linterna
+  R                 : reiniciar partida (posición, notas y enemigo)
   P                 : pausar / reanudar
   ESC               : cerrar ventana
 
@@ -114,4 +116,39 @@ Detalle de asistencia por componente:
         calculando `yaw = arctan2(dx, dz)` respecto al centro de la ventana) con
         atenuación cuadrática `1 / (kc + kl*d + kq*d^2)` y toggle con tecla `F`.
      3. 3 `PointLight` cálidas naranjas colgadas de cada fogata (como Aux 8)
-        con atenuación cuadrática y parpadeo senoidal suave (`update_lights()`).
+        con atenuación cuadrática y parpadeo senoidal suave (`update_lights()`),
+        más una `PointLight` corta (`player_light`) que sigue al jugador para
+        iluminar su silueta y notas inmediatas.
+
+8. [Etapa C] Detección y respuesta de colisiones AABB + recolección de 8 notas
+   (`slender.py` y `t3.py`):
+   - `init_colliders()`: registra en `utils.colliders.CollisionManager` (módulo
+     docente sin modificar) cajas `AABB` para el jugador (`[-0.35, 0, -0.35]` a
+     `[0.35, 1.4, 0.35]`), los 24 troncos de árboles (`±0.45`) y las 2 casas
+     (`[-hx, 0, -hz]` a `[hx, 2*hy, 0.25]`, adaptado a la inclinación `-40°`).
+   - `resolve_collisions()`: basado en `aux10/P5.py`, calcula `d1 = obs.min -
+     player.max` y `d2 = obs.max - player.min` y empuja al jugador por el eje
+     horizontal (`X` o `Z`) de menor penetración (evaluando cada eje de forma
+     independiente para evitar saltos en esquinas rectangulares de las casas).
+   - `update_notes()`: levitación senoidal en `Y` y detección por distancia
+     euclidiana (`np.linalg.norm < 1.2`) en el plano XZ; al recoger una nota se
+     oculta con `scale = [0, 0, 0]` (patrón de `invaders.py` T2), aumenta
+     `controller.notes_collected` y cambia `controller.game_state` a `"VICTORIA"`
+     al completar las 8 notas.
+
+9. [Etapa D] IA del Summoner (máquina de estados), zonas seguras en fogatas y
+   reinicio (`slender.py` y `t3.py`):
+   - `update_enemy()`: máquina de estados finitos (`ACECHANDO`, `PERSIGUIENDO`,
+     `HUYENDO`, `GAME_OVER`) basada en distancias euclidianas en XZ:
+     * Revisa si el jugador está dentro del radio seguro (`<= 4.0`) de alguna
+       fogata (`controller.in_safe_zone = True`) o si el enemigo se acerca
+       demasiado al fuego (`< 4.5`), forzándolo a huir alejándose de la fogata.
+     * En `PERSIGUIENDO`, avanza hacia el jugador volteando su sprite con
+       `scale.x`, usando `enemy_walk` y escalando tanto su velocidad
+       (`2.6 + 0.30 * notes_collected`) como su radio de detección
+       (`14.0 + 2.5 * notes_collected`) según las notas recolectadas.
+     * Si la distancia al jugador baja de `0.9` fuera de zona segura, cambia
+       `controller.game_state` a `"GAME_OVER"`.
+   - `reset_game()` (tecla `R`): restaura posiciones iniciales del jugador y del
+     Summoner, su collider, las 8 notas (`collected = False`, escala original),
+     el contador `notes_collected` y `game_state = "JUGANDO"`.

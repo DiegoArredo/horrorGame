@@ -4,6 +4,7 @@ import numpy as np
 from pyglet.gl import *  # type: ignore
 
 from myUtils import myShapes
+from utils import colliders
 from utils.camera import FreeCamera
 from utils.drawables import Material, Model, PointLight, Texture
 from utils.helpers import init_pipeline
@@ -183,6 +184,35 @@ def init_mapa(world, controller, meshes, seed=None):
         })
 
 
+def init_colliders(controller):
+    """
+    Registra las cajas AABB del jugador, los 24 troncos de árboles y las 2 casas
+    en un CollisionManager del curso (utils/colliders.py, como en aux10/P4 y P5).
+    """
+    manager = colliders.CollisionManager()
+
+    # AABB del jugador alineada a los pies (y = 0..1.4)
+    player_box = colliders.AABB("player", [-0.35, 0.0, -0.35], [0.35, 1.4, 0.35])
+    player_box.set_position([0.0, 0.0, 0.0])
+    manager.add_collider(player_box)
+
+    # AABB de los troncos de árboles (±trunk_half en XZ)
+    for tree in controller.trees:
+        h = tree["trunk_half"]
+        box = colliders.AABB(tree["name"], [-h, 0.0, -h], [h, 2.0, h])
+        box.set_position(tree["position"])
+        manager.add_collider(box)
+
+    # AABB de las casas (en Z va de -hz a +0.25 porque el billboard se inclina -40° hacia -Z)
+    for house in controller.houses:
+        hx, hy, hz = house["half_size"]
+        box = colliders.AABB(house["name"], [-hx, 0.0, -hz], [hx, hy * 2.0, 0.25])
+        box.set_position(house["position"])
+        manager.add_collider(box)
+
+    controller.collision_manager = manager
+
+
 # ============================ ACTUALIZACIÓN POR FRAME ============================
 
 def update_player(world, controller):
@@ -205,6 +235,199 @@ def update_player(world, controller):
     elif controller.left:
         controller.direction = -1
     world["player"]["scale"] = np.array([1.0 * controller.direction, 1.4, 1.0], dtype=np.float32)
+
+
+def resolve_collisions(world, controller):
+    """
+    Detección y respuesta discreta AABB por eje de mínima penetración en XZ
+    (basado en aux10/P5.py usando utils/colliders.py).
+    """
+    manager = controller.collision_manager
+    if manager is None:
+        return
+
+    player_pos = world["player"]["position"]
+    manager.set_position("player", player_pos)
+    colisiones = manager.check_collision("player")
+    if not colisiones:
+        return
+
+    player_col = manager["player"]
+    for nombre in colisiones:
+        obs = manager[nombre]
+        if obs is None or not obs.detect_collision(player_col):
+            continue
+
+        # Penetración hacia ambos lados en cada eje (aux10/P5.py)
+        d1 = obs.min - player_col.max
+        d2 = obs.max - player_col.min
+
+        # Mínima penetración independiente por eje X y Z (evita saltos en esquinas rectangulares)
+        pen_x = d1[0] if abs(d1[0]) < abs(d2[0]) else d2[0]
+        pen_z = d1[2] if abs(d1[2]) < abs(d2[2]) else d2[2]
+
+        desplz = np.zeros(3, dtype=np.float32)
+        if abs(pen_x) < abs(pen_z):
+            desplz[0] = pen_x
+        else:
+            desplz[2] = pen_z
+
+        player_pos = player_pos + desplz
+        player_pos[0] = np.clip(player_pos[0], -28.0, 28.0)
+        player_pos[2] = np.clip(player_pos[2], -28.0, 28.0)
+        world["player"]["position"] = player_pos
+        player_col.set_position(player_pos)
+
+
+def update_notes(world, controller):
+    """
+    Anima la levitación de las 8 notas y chequea recolección por distancia euclidiana.
+    Al recoger una nota se oculta con scale = [0, 0, 0] (igual que enemigos en T2).
+    """
+    player_xz = world["player"]["position"][[0, 2]]
+
+    for i, note in enumerate(controller.notes):
+        if note["collected"]:
+            continue
+
+        # Levitación suave en Y para destacar la nota bajo la luz
+        pos = world[note["name"]]["position"].copy()
+        pos[1] = 0.25 + 0.12 * np.sin(controller.time * 3.0 + i)
+        world[note["name"]]["position"] = pos
+
+        # Chequeo por distancia euclidiana en el plano XZ
+        note_xz = note["position"][[0, 2]]
+        if np.linalg.norm(player_xz - note_xz) < 1.2:
+            note["collected"] = True
+            world[note["name"]]["scale"] = np.array([0.0, 0.0, 0.0], dtype=np.float32)
+            controller.notes_collected += 1
+            print(f"Nota recogida! ({controller.notes_collected}/{len(controller.notes)})")
+
+            if controller.notes_collected >= len(controller.notes):
+                controller.game_state = "VICTORIA"
+                print("VICTORIA! Recogiste las 8 notas. Presiona R para jugar de nuevo.")
+
+
+def update_enemy(world, controller, enemy_idle, enemy_walk):
+    """
+    Máquina de estados finitos del Summoner (Slenderman):
+      - ACECHANDO    : espera fuera del radio de detección o fuera de la zona segura.
+      - PERSIGUIENDO : avanza hacia el jugador con velocidad creciente según notas recogidas.
+      - HUYENDO      : retrocede alejándose del fuego si el jugador entra en una zona segura
+                       o si el propio enemigo se acerca demasiado a una fogata.
+      - GAME_OVER    : captura al jugador cuando la distancia euclidiana < 0.9.
+    """
+    player_pos = world["player"]["position"]
+    enemy_pos = world["enemy"]["position"].copy()
+    player_xz = player_pos[[0, 2]]
+    enemy_xz = enemy_pos[[0, 2]]
+
+    # 1. Revisar si el jugador está dentro del radio seguro de alguna fogata
+    fogata_jugador = None
+    for cf in controller.campfires:
+        cf_xz = cf["position"][[0, 2]]
+        if np.linalg.norm(player_xz - cf_xz) <= cf["safe_radius"]:
+            fogata_jugador = cf
+            break
+
+    estaba_seguro = controller.in_safe_zone
+    controller.in_safe_zone = fogata_jugador is not None
+    if controller.in_safe_zone and not estaba_seguro:
+        print("Entraste a ZONA SEGURA (fogata).")
+    elif not controller.in_safe_zone and estaba_seguro:
+        print("Saliste de la zona segura.")
+
+    # 2. Revisar si el enemigo se acercó demasiado a alguna fogata
+    fogata_enemigo = None
+    for cf in controller.campfires:
+        cf_xz = cf["position"][[0, 2]]
+        if np.linalg.norm(enemy_xz - cf_xz) < cf["safe_radius"] + 0.5:
+            fogata_enemigo = cf
+            break
+
+    # 3. Parámetros de dificultad progresiva según notas recogidas (0..8)
+    speed = 2.6 + 0.30 * controller.notes_collected
+    detect_radius = 14.0 + 2.5 * controller.notes_collected
+    dist_player = float(np.linalg.norm(player_xz - enemy_xz))
+
+    move_xz = np.zeros(2, dtype=np.float32)
+
+    # 4. Transiciones de estado
+    if fogata_enemigo is not None:
+        # El enemigo pisó cerca del fuego: huye alejándose de esa fogata
+        controller.enemy_state = "HUYENDO"
+        vec = enemy_xz - fogata_enemigo["position"][[0, 2]]
+        norm = np.linalg.norm(vec)
+        move_xz = (vec / norm) * (speed * 1.15) if norm > 1e-4 else np.array([1.0, 0.0], dtype=np.float32) * speed
+    elif fogata_jugador is not None:
+        # El jugador está protegido por la fogata: si el enemigo está cerca (< 9.0) huye, si no acecha
+        cf_xz = fogata_jugador["position"][[0, 2]]
+        vec = enemy_xz - cf_xz
+        dist_cf = float(np.linalg.norm(vec))
+        if dist_cf < 9.0:
+            controller.enemy_state = "HUYENDO"
+            move_xz = (vec / dist_cf) * (speed * 1.15) if dist_cf > 1e-4 else np.array([1.0, 0.0], dtype=np.float32) * speed
+        else:
+            controller.enemy_state = "ACECHANDO"
+    elif dist_player < 0.9:
+        # Captura del jugador -> GAME OVER
+        controller.game_state = "GAME_OVER"
+        world["enemy"]["mesh"] = enemy_idle[int(controller.time * 8) % len(enemy_idle)]
+        print("GAME OVER! Te atrapo el Summoner. Presiona R para reiniciar.")
+        return
+    elif dist_player <= detect_radius:
+        # Persigue al jugador
+        controller.enemy_state = "PERSIGUIENDO"
+        vec = player_xz - enemy_xz
+        norm = np.linalg.norm(vec)
+        if norm > 1e-4:
+            move_xz = (vec / norm) * speed
+    else:
+        controller.enemy_state = "ACECHANDO"
+
+    # 5. Aplicar desplazamiento, volteo horizontal y animación correspondiente
+    if np.linalg.norm(move_xz) > 1e-4:
+        enemy_pos[0] = np.clip(enemy_pos[0] + move_xz[0] * controller.dt, -27.0, 27.0)
+        enemy_pos[2] = np.clip(enemy_pos[2] + move_xz[1] * controller.dt, -27.0, 27.0)
+        world["enemy"]["position"] = enemy_pos
+
+        if move_xz[0] > 0.01:
+            controller.enemy_direction = 1
+        elif move_xz[0] < -0.01:
+            controller.enemy_direction = -1
+        world["enemy"]["scale"] = np.array([1.1 * controller.enemy_direction, 2.0, 1.0], dtype=np.float32)
+        world["enemy"]["mesh"] = enemy_walk[int(controller.time * 9) % len(enemy_walk)]
+    else:
+        world["enemy"]["mesh"] = enemy_idle[int(controller.time * 8) % len(enemy_idle)]
+
+
+def reset_game(world, controller):
+    """Reinicia posición del jugador, Summoner, las 8 notas y estado de partida (tecla R)."""
+    world["player"]["position"] = np.array([0.0, 0.0, 0.0], dtype=np.float32)
+    controller.direction = 1
+    world["player"]["scale"] = np.array([1.0, 1.4, 1.0], dtype=np.float32)
+    if controller.collision_manager is not None:
+        controller.collision_manager.set_position("player", world["player"]["position"])
+
+    world["enemy"]["position"] = np.array([8.0, 0.0, -8.0], dtype=np.float32)
+    controller.enemy_direction = 1
+    world["enemy"]["scale"] = np.array([1.1, 2.0, 1.0], dtype=np.float32)
+    controller.enemy_state = "ACECHANDO"
+    controller.in_safe_zone = False
+
+    for note in controller.notes:
+        note["collected"] = False
+        world[note["name"]]["position"] = note["position"].copy()
+        world[note["name"]]["scale"] = np.array([0.75, 0.75, 1.0], dtype=np.float32)
+
+    controller.notes_collected = 0
+    controller.game_state = "JUGANDO"
+    controller.paused = False
+    controller.left = False
+    controller.right = False
+    controller.up = False
+    controller.down = False
+    print("Partida reiniciada!")
 
 
 def update_camera(camera, dt, world):

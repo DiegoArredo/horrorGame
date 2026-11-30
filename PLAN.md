@@ -10,8 +10,8 @@ Meta: **7.0 (nota máxima)** en Tarea 3 CC3501 ("Slender?": Survival Horror 2.5D
 | ✅ | **Mapa Procedural + Scene Graph Jerárquico** | **1.0** | `myUtils/mySceneGraph.py`, `myUtils/myShapes.py`, `init_mapa()` (3 fogatas, 2 casas, 8 notas, 24 árboles) |
 | ✅ | **Múltiples Tipos de Luz Simultáneos** | **2.0** | `DirectionalLight` (`night_light`) + `SpotLight` 360° con mouse (`flashlight`, tecla `F`) + 3 `PointLight` en fogatas + `PointLight` halo cercano (`player_light`) |
 | ✅ | **Atenuación Cuadrática Física** | **1.5** | `1.0 / (kc + kl*d + kq*d^2)` en `tarea3.frag` para linterna, halo y fogatas |
-| ⬜ | **Colisiones AABB + Distancias Euclidianas** | **1.5** | **Etapa C:** `utils/colliders.py` + empuje mínima penetración (`aux10/P5.py`) + recolección 8 notas |
-| ⬜ | **IA Summoner + Zonas Seguras + Reinicio** | *Core* | **Etapa D:** Estados `ACECHANDO` / `PERSIGUIENDO` / `HUYENDO` / `GAME_OVER` + tecla `R` |
+| ✅ | **Colisiones AABB + Distancias Euclidianas** | **1.5** | `init_colliders()`, `resolve_collisions()` (AABB `utils/colliders.py` + mínima penetración XZ) y `update_notes()` (8 notas + estado `"VICTORIA"`) |
+| ✅ | **IA Summoner + Zonas Seguras + Reinicio** | *Core* | `update_enemy()` (`ACECHANDO` / `PERSIGUIENDO` / `HUYENDO` / `GAME_OVER`, velocidad y detección escalando con notas, zonas seguras `r=4.0`) + `reset_game()` (tecla `R`) |
 | ⬜ | **Cinemática Bézier + HUD 2D + Audio** | *Extras* | **Etapas E y F:** `bezierCurve` (`aux11/P1.py`), `pyglet.text.Label` (`aux10/P4.py`), `pyglet.media` |
 
 ---
@@ -51,21 +51,15 @@ root
 ## 3. Checklist de Etapas
 
 - [x] **Etapa A — Mapa Procedural y Limpieza T2:** Limpieza de Space Invaders en `slender.py`, `buscar_pos()`, `init_mapa()` (3 fogatas animadas, 2 casas, 8 notas, 24 árboles) y optimización `myUtils/mySceneGraph.py`.
-- [x] **Etapa B — Iluminación Múltiple + Linterna 360° + Halo Jugador:** `tarea3.frag` (ASCII puro), `night_light`, `flashlight` 360° con mouse y `F`, 3 `PointLight` en fogatas con atenuación cuadrática y parpadeo, `player_light` halo corto. *(Pendiente menor: agregar 1 línea de `player_light` a `README.txt` al cerrar Etapa C).*
-- [ ] **Etapa C — Colisiones AABB (Árboles y Casas) + Recolección de 8 Notas (`1.5 pts`):**
-  - Usar `utils/colliders.py` (`CollisionManager`, `AABB`) + resolución por mínima penetración de `aux10/P5.py` (ver Sección 4.1).
-  - AABB para jugador, tronco de cada árbol (`±0.45`) y base de cada casa. Empuje solo en ejes X y Z (`resolve_collisions`).
-  - `update_notes`: flotación senoidal en Y + distancia euclidiana `< 1.2` para recoger (`collected = True`, `scale = [0, 0, 0]`, `controller.notes_collected += 1`, `game_state = "VICTORIA"` al llegar a `8`).
-  - Actualizar `README.txt` (incluyendo mención a `player_light` de Etapa B) y `explicacion.md`.
-  - Commit sugerido: `feat(colisiones): agrega colisiones AABB en arboles/casas y recoleccion de 8 notas`
-- [ ] **Etapa D — IA del Summoner (Slenderman) + Zonas Seguras + Reinicio (`R`):**
-  - Máquina de estados finitos simple en `update_enemy`:
-    - `ACECHANDO` → `PERSIGUIENDO` (cambia a `enemy_walk`, voltea `scale.x`, velocidad escala con `notes_collected`).
-    - `HUYENDO` cuando el jugador entra al radio seguro (`<= 4.0`) de alguna fogata (`controller.in_safe_zone = True`) o el enemigo se acerca demasiado a una fogata.
-    - `GAME_OVER` si distancia euclidiana al jugador `< 0.9`.
-  - Tecla `R` para reiniciar partida (jugador, enemigo, notas, `notes_collected`, `game_state`).
-  - Actualizar `README.txt` y `explicacion.md`.
-  - Commit sugerido: `feat(ia): agrega maquina de estados de Summoner, zonas seguras en fogatas y reinicio`
+- [x] **Etapa B — Iluminación Múltiple + Linterna 360° + Halo Jugador:** `tarea3.frag` (ASCII puro), `night_light`, `flashlight` 360° con mouse y `F`, 3 `PointLight` en fogatas con atenuación cuadrática y parpadeo, `player_light` halo corto.
+- [x] **Etapa C — Colisiones AABB (Árboles y Casas) + Recolección de 8 Notas (`1.5 pts`):**
+  - `init_colliders()` + `resolve_collisions()` con `utils/colliders.py` y mínima penetración independiente por eje XZ (evita saltos en esquinas rectangulares).
+  - `update_notes()` con levitación senoidal en Y, distancia euclidiana `< 1.2`, ocultado `scale = [0, 0, 0]`, conteo `notes_collected` y estado `"VICTORIA"` al llegar a `8/8`.
+  - Documentado en `README.txt` y `explicacion.md`.
+- [x] **Etapa D — IA del Summoner (Slenderman) + Zonas Seguras + Reinicio (`R`):**
+  - `update_enemy()` con máquina de estados (`ACECHANDO`, `PERSIGUIENDO`, `HUYENDO`, `GAME_OVER`), dificultad progresiva según `notes_collected`, zonas seguras en fogatas (`safe_radius = 4.0`) y cambio `enemy_idle`/`enemy_walk` + espejado `scale.x`.
+  - `reset_game()` en tecla `R` restaurando jugador, collider, Summoner, 8 notas y `game_state = "JUGANDO"`.
+  - Documentado en `README.txt` y `explicacion.md`.
 - [ ] **Etapa E — Cinemática Inicial (Curva de Bézier) + HUD 2D:**
   - Estado inicial `"CINEMATICA"` (~6s, saltable con `SPACE`) moviendo `top_camera` con `bezierCurve` de `aux11/P1.py` (ver Sección 4.2).
   - HUD con `pyglet.text.Label` de `aux10/P4.py` (ver Sección 4.3), dibujado tras `world.draw()` con `glDisable(GL_DEPTH_TEST)`: `"NOTAS: X / 8"`, `"ZONA SEGURA"`, textos de lore en cinemática y pantallas `VICTORIA` / `GAME OVER (Presiona R para reintentar)`.
