@@ -74,12 +74,12 @@ def init_mapa(world, controller, meshes, seed=None):
     for i in range(3):
         cx, cz = buscar_pos(rng, ocupados, radio=3.8, limite=18.0)
         cf_light = PointLight(
-            ambient=[0.22, 0.10, 0.03],
-            diffuse=[1.8, 0.90, 0.30],
+            ambient=[0.03, 0.01, 0.0],
+            diffuse=[1.6, 0.75, 0.20],
             specular=[0.0, 0.0, 0.0],
             constant=1.0,
-            linear=0.14,
-            quadratic=0.05,
+            linear=0.55,
+            quadratic=0.65,
         )
         world.add_node(f"campfire_{i}", attach_to="campfires", position=[cx, 0.0, cz])
         world.add_node(
@@ -225,14 +225,15 @@ def update_lights(world, controller):
     dz = -(controller.mouse_y - controller.height / 2.0)  # arriba en pantalla = -Z
     yaw = float(np.arctan2(dx, dz))
 
-    # Posición de la linterna a la altura del pecho y rotada 10° hacia el suelo + yaw 360°
+    # Posición de la linterna y del halo cercano alrededor del jugador
     world["flashlight"]["position"] = player_pos + np.array([0.0, 0.9, 0.0], dtype=np.float32)
     world["flashlight"]["rotation"] = np.array([0.18, yaw, 0.0], dtype=np.float32)
+    world["player_light"]["position"] = player_pos + np.array([0.0, 0.9, 0.45], dtype=np.float32)
 
     # Parpadeo suave (flicker) en la intensidad cálida de las 3 fogatas
     for i, cf in enumerate(controller.campfires):
         pulso = 1.0 + 0.15 * np.sin(controller.time * 7.5 + i * 2.1)
-        cf["light"].diffuse = np.array([1.8 * pulso, 0.90 * pulso, 0.30 * pulso], dtype=np.float32)
+        cf["light"].diffuse = np.array([1.6 * pulso, 0.75 * pulso, 0.20 * pulso], dtype=np.float32)
 
 
 # ============================ HELPERS DE SPRITES Y CÁMARA ============================

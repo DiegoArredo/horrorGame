@@ -10,7 +10,7 @@ from pyglet.window import Window, key
 from slender import *
 from myUtils import myShapes
 from myUtils.mySceneGraph import SceneGraph
-from utils.drawables import DirectionalLight, Material, Model, SpotLight
+from utils.drawables import DirectionalLight, Material, Model, PointLight, SpotLight
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
 
@@ -120,34 +120,49 @@ if __name__ == "__main__":
     # Orden: primero luces (night_light, flashlight, campfires) y luego el resto del mundo
     world = SceneGraph(top_camera)
 
-    # 1. Luz direccional nocturna azulada bien tenue (como "sun" en aux10/P5.py)
+    # 1. Luz direccional nocturna casi negra (no se ve al enemigo sin alumbrarlo)
     world.add_node(
         "night_light",
         light=DirectionalLight(
-            ambient=[0.09, 0.10, 0.16],
-            diffuse=[0.08, 0.10, 0.16],
+            ambient=[0.015, 0.015, 0.02],
+            diffuse=[0.01, 0.01, 0.015],
             specular=[0.0, 0.0, 0.0],
         ),
         pipeline=controller.pipeline,
         rotation=[-np.pi / 4, 0.0, 0.0],
     )
 
-    # 2. Linterna 360° controlada con el mouse (SpotLight con atenuación cuadrática)
+    # 2. Linterna 360° blanca fuerte y de largo alcance (estilo T2)
     world.add_node(
         "flashlight",
         light=SpotLight(
-            ambient=[0.05, 0.05, 0.05],
-            diffuse=[2.2, 2.1, 1.85],
-            specular=[0.1, 0.1, 0.1],
+            ambient=[0.0, 0.0, 0.0],
+            diffuse=[3.0, 3.0, 3.0],
+            specular=[0.05, 0.05, 0.05],
             constant=1.0,
-            linear=0.09,
-            quadratic=0.025,
-            cutOff=0.94,
-            outerCutOff=0.84,
+            linear=0.03,
+            quadratic=0.006,
+            cutOff=0.95,
+            outerCutOff=0.85,
         ),
         pipeline=controller.pipeline,
         position=[0.0, 0.9, 0.0],
         rotation=[0.18, np.pi, 0.0],
+    )
+
+    # 2b. Luz puntual corta alrededor del jugador (ilumina al propio personaje y notas cercanas)
+    world.add_node(
+        "player_light",
+        light=PointLight(
+            ambient=[0.06, 0.06, 0.08],
+            diffuse=[1.3, 1.35, 1.45],
+            specular=[0.0, 0.0, 0.0],
+            constant=1.0,
+            linear=0.55,
+            quadratic=0.65,
+        ),
+        pipeline=controller.pipeline,
+        position=[0.0, 0.9, 0.45],
     )
 
     # 3. Grupo de fogatas (cada una llevará su PointLight cálida en init_mapa)
@@ -283,7 +298,7 @@ if __name__ == "__main__":
     @controller.event
     def on_draw():
 
-        glClearColor(0.05, 0.05, 0.08, 1.0)
+        glClearColor(0.01, 0.01, 0.015, 1.0)
         controller.clear()
 
         glEnable(GL_DEPTH_TEST)
