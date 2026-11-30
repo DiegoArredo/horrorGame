@@ -65,3 +65,11 @@ Detalle de asistencia por componente:
    - `update_player()` y `update_camera()` en `slender.py`: movimiento normalizado
      en XZ con WASD + cámara `MyCam` inclinada `-50°` siguiendo al jugador con
      `resize(WIDTH, HEIGHT)` para mantener la proporción 1366x768.
+
+5. [Etapa A] Limpieza de funciones T2 y generación procedural del mapa (`slender.py` y `t3.py`):
+   - Eliminación de funciones residuales de Space Invaders en `slender.py`.
+   - Carga en `controller.textures` de `tree1`, `tree2`, `campfire`, `items` y `house`.
+   - `buscar_pos()` e `init_mapa()`: colocación procedural sin superposiciones de
+     3 fogatas (animadas con `crear_animacion(12, 1, ...)`), 2 casas, 8 notas y
+     24 árboles organizados en grupos jerárquicos del `SceneGraph` (`campfires`,
+     `houses`, `notes`, `trees`), ordenando las futuras ramas de luces antes del suelo.

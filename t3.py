@@ -36,7 +36,11 @@ class Controller(Window):
         self.textures = {}
 
 
-        # listas de objetos
+        # listas de objetos del mapa (se llenan en init_mapa)
+        self.campfires = []
+        self.houses = []
+        self.notes = []
+        self.trees = []
 
         
         self.direction = 1
@@ -87,18 +91,15 @@ if __name__ == "__main__":
         index_data=myShapes.GroundedSquare["indices"],
         normal_data=myShapes.GroundedSquare["normal"]
     )
-    campfire_mesh = Model(
-        myShapes.GroundedSquare["position"],
-        get_sprite_uv(col=0, gl_row=0, cols=12, rows=1),
-        index_data=myShapes.GroundedSquare["indices"],
-        normal_data=myShapes.GroundedSquare["normal"]
-    )
     note_mesh = Model(
         myShapes.GroundedSquare["position"],
         get_sprite_uv(col=0, gl_row=15, cols=14, rows=25),
         index_data=myShapes.GroundedSquare["indices"],
         normal_data=myShapes.GroundedSquare["normal"]
     )
+
+    # Animación de las 3 fogatas (Custom Fires-Mild.png: 12 cols x 1 fila)
+    campfire_frames = crear_animacion(12, 1, gl_row=0, num_frames=12, pipeline=controller.pipeline)
 
     # --- 2. MODELS DEL PERSONAJE PRINCIPAL (player_sheet.png: 12 cols x 2 filas, 24x32) ---
     # Idle = fila 1 (arriba en OpenGL, 12 cuadros), Walk = fila 0 (abajo, 12 cuadros)
@@ -111,7 +112,21 @@ if __name__ == "__main__":
     enemy_walk = crear_animacion(6, 2, gl_row=0, num_frames=6, pipeline=controller.pipeline)
 
     # El grafo de escena a usar, con su cámara por defecto
+    # Orden: primero ramas que llevarán luces (campfires, player) y luego el entorno
     world = SceneGraph(top_camera)
+    world.add_node("campfires")
+
+    # Jugador (cull_face=False para poder voltear con scale.x negativo)
+    world.add_node(
+        "player",
+        mesh=player_idle[0],
+        texture=controller.textures["warden"],
+        pipeline=controller.pipeline,
+        position=[0.0, 0.0, 0.0],
+        rotation=[-np.radians(36), 0.0, 0.0],
+        scale=[1.0, 1.4, 1.0],
+        cull_face=False,
+    )
 
     # Piso horizontal: Square nace vertical en XY, así que se rota -90° en X para acostarlo en XZ
     world.add_node(
@@ -124,18 +139,14 @@ if __name__ == "__main__":
         scale=[60.0, 60.0, 1.0],
     )
 
-    # Se agregan el jugador y el enemigo (cull_face=False para poder voltear con scale.x negativo)
-    # Escalas proporcionadas al recorte real (22x32 -> ~1.0x1.4 | 24x44 -> ~1.1x2.0)
-    world.add_node(
-        "player",
-        mesh=player_idle[0],
-        texture=controller.textures["warden"],
-        pipeline=controller.pipeline,
-        position=[0.0, 0.0, 0.0],
-        rotation=[-np.radians(36), 0.0, 0.0],
-        scale=[1.0, 1.4, 1.0],
-        cull_face=False,
-    )
+    # Genera fogatas, casas, 8 notas y 24 árboles en el grafo (slender.py)
+    meshes = {
+        "base": base_mesh,
+        "tree": tree_mesh,
+        "campfire": campfire_frames[0],
+        "note": note_mesh,
+    }
+    init_mapa(world, controller, meshes)
 
     world.add_node(
         "enemy",
@@ -210,6 +221,11 @@ if __name__ == "__main__":
 
         # Animación del enemigo (idle por ahora; cuando hagamos la IA cambiará a enemy_walk)
         world["enemy"]["mesh"] = enemy_idle[int(controller.time * 8) % len(enemy_idle)]
+
+        # Animación del fuego de las 3 fogatas (desfasadas entre sí)
+        for i, cf in enumerate(controller.campfires):
+            idx_cf = (int(controller.time * 10) + i * 4) % len(campfire_frames)
+            world[cf["sprite"]]["mesh"] = campfire_frames[idx_cf]
 
         world.update()
 
