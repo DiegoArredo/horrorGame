@@ -45,12 +45,16 @@ class Controller(Window):
         # colisiones y progreso de partida (Etapa C)
         self.collision_manager = None
         self.notes_collected = 0
-        self.game_state = "JUGANDO"
+        self.game_state = "CINEMATICA"
 
         # IA del Summoner y zonas seguras en fogatas (Etapa D)
         self.enemy_state = "ACECHANDO"
         self.enemy_direction = 1
         self.in_safe_zone = False
+
+        # cinemática inicial (curva de Bézier) y HUD 2D (Etapa E)
+        self.cinematic_t = 0.0
+        self.hud = {}
 
         
         self.direction = 1
@@ -212,6 +216,8 @@ if __name__ == "__main__":
     }
     init_mapa(world, controller, meshes)
     init_colliders(controller)
+    init_hud(controller)
+    update_cinematic(top_camera, controller)
 
     world.add_node(
         "enemy",
@@ -239,6 +245,12 @@ if __name__ == "__main__":
         #Key presses para toggle de luz "f"
         if symbol == key.F:
             controller.light = not controller.light
+
+        # Saltar cinemática inicial con "space"
+        if symbol == key.SPACE and controller.game_state == "CINEMATICA":
+            controller.cinematic_t = 1.0
+            controller.game_state = "JUGANDO"
+            update_camera(top_camera, 0, world)
 
         # Reiniciar partida con "r"
         if symbol == key.R:
@@ -284,17 +296,21 @@ if __name__ == "__main__":
         controller.time += dt
         controller.dt = dt
         
-        # Movimiento WASD, colisiones AABB, recolección de notas e IA (solo si está jugando)
-        if controller.game_state == "JUGANDO":
+        # Cinemática inicial (curva de Bézier) vs partida activa
+        if controller.game_state == "CINEMATICA":
+            update_cinematic(top_camera, controller)
+            world["enemy"]["mesh"] = enemy_idle[int(controller.time * 8) % len(enemy_idle)]
+        elif controller.game_state == "JUGANDO":
             update_player(world, controller)
             resolve_collisions(world, controller)
             update_notes(world, controller)
             if controller.game_state == "JUGANDO":
                 update_enemy(world, controller, enemy_idle, enemy_walk)
+            update_camera(top_camera, dt, world)
         else:
             world["enemy"]["mesh"] = enemy_idle[int(controller.time * 8) % len(enemy_idle)]
+            update_camera(top_camera, dt, world)
 
-        update_camera(top_camera, dt, world)
         update_lights(world, controller)
 
         # Toggle de linterna para el fragment shader (igual que en tarea2.py)
@@ -332,6 +348,7 @@ if __name__ == "__main__":
             GL_ONE_MINUS_SRC_ALPHA
         )
         world.draw()
+        draw_hud(controller)
 
     clock.schedule_interval(
         update,

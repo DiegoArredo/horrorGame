@@ -254,7 +254,34 @@ Al presionar la tecla **`R`** (`on_key_press` en [t3.py](file:///c:/Users/Diego/
 
 ---
 
-## 9. Checklist Rápido para Defensa Oral / Corrección
+## 9. Cinemática Inicial con Curva de Bézier 3D y HUD 2D (`slender.py` y `t3.py`)
+
+### Fuentes en el curso (`auxiliares2026-1`)
+- **Curva de Bézier cúbica 3D:** `bezierCurve(t, P0, P1, P2, P3)` en `CC3501/auxiliares2026-1/aux11/P1.py` (líneas 54–55 y 156–183).
+- **HUD 2D sobre escena 3D:** `pyglet.text.Label` + `glDisable(GL_DEPTH_TEST)` tras `world.draw()` en `CC3501/auxiliares2026-1/aux10/P4.py` (líneas 191–200 y 280–286).
+
+### Cómo funcionaban originalmente en el curso
+1. En `aux11/P1.py`, la función `bezierCurve(t, P0, P1, P2, P3)` evalúa la fórmula cúbica de Bernstein para un parámetro $t \in [0, 1]$:
+   $$B(t) = (1-t)^3 P_0 + 3t(1-t)^2 P_1 + 3t^2(1-t) P_2 + t^3 P_3$$
+   En el auxiliar avanzaban `t += dt * velocidad` y asignaban el punto 3D resultante a `world["pelota"]["position"]`.
+2. En `aux10/P4.py`, creaban una etiqueta `pyglet.text.Label(...)` y en `on_draw()` primero dibujaban la escena 3D con `glEnable(GL_DEPTH_TEST)` y `world.draw()`, y luego desactivaban el Z-buffer (`glDisable(GL_DEPTH_TEST)`) para dibujar el texto 2D encima.
+
+### Qué adaptamos en `T3Mine/` y por qué
+1. **`bezierCurve()` y `update_cinematic()`** ([slender.py](file:///c:/Users/Diego/Desktop/GráficaT3/T3Mine/slender.py#L435-L464)):
+   - Copiamos `bezierCurve` tal cual de `aux11/P1.py` y aplicamos el resultado a **`top_camera.position`** durante los primeros 6 segundos (`game_state == "CINEMATICA"`, avanzando `cinematic_t += dt / 6.0`).
+   - Elegimos 4 puntos de control 3D:
+     - `P0 = [-10.0, 11.5, 13.5]`: plano aéreo amplio sobre el bosque, fogatas y casa.
+     - `P1 = [12.0, 9.5, 4.0]` y `P2 = [5.0, 6.0, 10.5]`: curva en arco que barre la escena hacia la derecha y baja progresivamente.
+     - `P3 = [0.0, 4.5, 3.8]`: coincide exactamente con el offset de `update_camera()`, por lo que al llegar `t = 1.0` la transición a `"JUGANDO"` es continua sin saltos.
+   - Al inicializar `t3.py`, llamamos `update_cinematic(top_camera, controller)` con `dt = 0` para que el primer cuadro ya parta en `P0` sin parpadeo. Presionar **`SPACE`** salta directo a `"JUGANDO"`.
+   - Cumple el componente **Hardcore (`+2.5 pts`)** *"Trayectorias Curvas (Bézier / Splines)"* de `Tarea3.pdf`.
+2. **`init_hud()` y `draw_hud()`** ([slender.py](file:///c:/Users/Diego/Desktop/GráficaT3/T3Mine/slender.py#L467-L586)):
+   - Reutiliza el mismo patrón de `aux10/P4.py` (`pyglet.text.Label` + `glDisable(GL_DEPTH_TEST)` tras `world.draw()`).
+   - Muestra subtítulos de lore en 3 fases durante `"CINEMATICA"` + aviso `"Presiona SPACE para saltar"`; durante `"JUGANDO"` muestra `"NOTAS: X / 8"`, controles abajo y `"ZONA SEGURA"` cuando `controller.in_safe_zone` es `True`; y carteles centrales en `"PAUSA"`, `"VICTORIA"` y `"GAME OVER"`.
+
+---
+
+## 10. Checklist Rápido para Defensa Oral / Corrección
 
 - **¿Cómo logras múltiples luces simultáneas?** `DirectionalLight` (noche) + `SpotLight` (linterna 360° móvil) + 3 `PointLight` (fogatas fijas con flicker) + `PointLight` halo cercano al jugador, todas evaluadas en el mismo `main()` de `tarea3.frag` y gestionadas por `SceneGraph`.
 - **¿Cómo funciona la atenuación cuadrática?** Fórmula `1.0 / (constant + linear * d + quadratic * d^2)` calculada por fragmento en `computePointLight` y `computeSpotLight` a partir de `length(light.position - fragPos)`.

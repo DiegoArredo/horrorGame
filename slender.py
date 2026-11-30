@@ -1,6 +1,7 @@
 import os
 
 import numpy as np
+import pyglet
 from pyglet.gl import *  # type: ignore
 
 from myUtils import myShapes
@@ -435,6 +436,160 @@ def update_camera(camera, dt, world):
     player_pos = world["player"]["position"]
     camera.position = player_pos + np.array([0.0, 4.5, 3.8], dtype=np.float32)
     camera.update()
+
+
+def bezierCurve(t, P0, P1, P2, P3):
+    """Curva de Bézier cúbica 3D (copiada de aux11/P1.py)."""
+    return (
+        P0 * pow(1 - t, 3)
+        + P1 * 3 * t * pow(1 - t, 2)
+        + P2 * 3 * pow(t, 2) * (1 - t)
+        + P3 * pow(t, 3)
+    )
+
+
+def update_cinematic(camera, controller):
+    """
+    Cinemática inicial in-engine (~6s, saltable con SPACE):
+    recorre una curva de Bézier cúbica 3D sobre el bosque y aterriza
+    exactamente en la posición de cámara de juego [0.0, 4.5, 3.8].
+    """
+    controller.cinematic_t += controller.dt / 6.0
+    if controller.cinematic_t >= 1.0:
+        controller.cinematic_t = 1.0
+        controller.game_state = "JUGANDO"
+
+    P0 = np.array([-10.0, 11.5, 13.5], dtype=np.float32)
+    P1 = np.array([12.0, 9.5, 4.0], dtype=np.float32)
+    P2 = np.array([5.0, 6.0, 10.5], dtype=np.float32)
+    P3 = np.array([0.0, 4.5, 3.8], dtype=np.float32)
+
+    camera.position = bezierCurve(controller.cinematic_t, P0, P1, P2, P3)
+    camera.update()
+
+
+def init_hud(controller):
+    """Crea las etiquetas 2D del HUD usando pyglet.text.Label (como en aux10/P4.py)."""
+    w, h = controller.width, controller.height
+    controller.hud = {
+        "notes": pyglet.text.Label(
+            text="NOTAS: 0 / 8",
+            font_name="Arial",
+            font_size=20,
+            x=20,
+            y=h - 20,
+            anchor_x="left",
+            anchor_y="top",
+            color=(255, 255, 255, 255),
+        ),
+        "safe": pyglet.text.Label(
+            text="ZONA SEGURA",
+            font_name="Arial",
+            font_size=18,
+            x=w // 2,
+            y=h - 20,
+            anchor_x="center",
+            anchor_y="top",
+            color=(255, 200, 100, 255),
+        ),
+        "controls": pyglet.text.Label(
+            text="WASD: Mover | Mouse: Linterna | F: Luz | P: Pausa | R: Reiniciar",
+            font_name="Arial",
+            font_size=12,
+            x=20,
+            y=18,
+            anchor_x="left",
+            anchor_y="bottom",
+            color=(190, 190, 190, 210),
+        ),
+        "lore": pyglet.text.Label(
+            text="",
+            font_name="Arial",
+            font_size=20,
+            x=w // 2,
+            y=75,
+            anchor_x="center",
+            anchor_y="bottom",
+            color=(235, 235, 235, 255),
+        ),
+        "skip": pyglet.text.Label(
+            text="Presiona SPACE para saltar",
+            font_name="Arial",
+            font_size=13,
+            x=w // 2,
+            y=35,
+            anchor_x="center",
+            anchor_y="bottom",
+            color=(180, 180, 180, 220),
+        ),
+        "center_title": pyglet.text.Label(
+            text="",
+            font_name="Arial",
+            font_size=42,
+            x=w // 2,
+            y=h // 2 + 30,
+            anchor_x="center",
+            anchor_y="center",
+            color=(255, 255, 255, 255),
+        ),
+        "center_sub": pyglet.text.Label(
+            text="",
+            font_name="Arial",
+            font_size=18,
+            x=w // 2,
+            y=h // 2 - 25,
+            anchor_x="center",
+            anchor_y="center",
+            color=(220, 220, 220, 255),
+        ),
+    }
+
+
+def draw_hud(controller):
+    """Dibuja el HUD 2D sobre la escena 3D con glDisable(GL_DEPTH_TEST) (aux10/P4.py)."""
+    hud = controller.hud
+    if not hud:
+        return
+
+    glDisable(GL_DEPTH_TEST)
+
+    if controller.game_state == "CINEMATICA":
+        if controller.cinematic_t < 0.35:
+            hud["lore"].text = "El bosque se oscurece... algo te observa entre los arboles."
+        elif controller.cinematic_t < 0.70:
+            hud["lore"].text = "Encuentra las 8 notas perdidas con tu linterna."
+        else:
+            hud["lore"].text = "Las fogatas son tu unico refugio. No dejes que te alcance."
+        hud["lore"].draw()
+        hud["skip"].draw()
+        return
+
+    # HUD principal durante partida y pantallas finales
+    hud["notes"].text = f"NOTAS: {controller.notes_collected} / {len(controller.notes)}"
+    hud["notes"].draw()
+
+    if controller.game_state == "JUGANDO":
+        hud["controls"].draw()
+        if controller.in_safe_zone:
+            hud["safe"].draw()
+        if controller.paused:
+            hud["center_title"].text = "PAUSA"
+            hud["center_title"].color = (255, 255, 255, 255)
+            hud["center_sub"].text = "Presiona P para continuar"
+            hud["center_title"].draw()
+            hud["center_sub"].draw()
+    elif controller.game_state == "VICTORIA":
+        hud["center_title"].text = "VICTORIA"
+        hud["center_title"].color = (140, 255, 160, 255)
+        hud["center_sub"].text = "Recogiste las 8 notas - Presiona R para jugar de nuevo"
+        hud["center_title"].draw()
+        hud["center_sub"].draw()
+    elif controller.game_state == "GAME_OVER":
+        hud["center_title"].text = "GAME OVER"
+        hud["center_title"].color = (255, 80, 80, 255)
+        hud["center_sub"].text = "El Summoner te atrapo - Presiona R para reintentar"
+        hud["center_title"].draw()
+        hud["center_sub"].draw()
 
 
 def update_lights(world, controller):

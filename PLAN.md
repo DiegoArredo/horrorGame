@@ -12,7 +12,8 @@ Meta: **7.0 (nota máxima)** en Tarea 3 CC3501 ("Slender?": Survival Horror 2.5D
 | ✅ | **Atenuación Cuadrática Física** | **1.5** | `1.0 / (kc + kl*d + kq*d^2)` en `tarea3.frag` para linterna, halo y fogatas |
 | ✅ | **Colisiones AABB + Distancias Euclidianas** | **1.5** | `init_colliders()`, `resolve_collisions()` (AABB `utils/colliders.py` + mínima penetración XZ) y `update_notes()` (8 notas + estado `"VICTORIA"`) |
 | ✅ | **IA Summoner + Zonas Seguras + Reinicio** | *Core* | `update_enemy()` (`ACECHANDO` / `PERSIGUIENDO` / `HUYENDO` / `GAME_OVER`, velocidad y detección escalando con notas, zonas seguras `r=4.0`) + `reset_game()` (tecla `R`) |
-| ⬜ | **Cinemática Bézier + HUD 2D + Audio** | *Extras* | **Etapas E y F:** `bezierCurve` (`aux11/P1.py`), `pyglet.text.Label` (`aux10/P4.py`), `pyglet.media` |
+| ✅ | **Trayectorias Curvas Bézier (`Hardcore` `Tarea3.pdf`) + HUD 2D** | **2.5** | `bezierCurve()` (`aux11/P1.py`) + `update_cinematic()` (vuelo 3D sobre el bosque, saltable con `SPACE`) + `init_hud()`/`draw_hud()` con `pyglet.text.Label` (`aux10/P4.py`) |
+| ⬜ | **Audio `pyglet.media` (`Bonus` `Tarea3.pdf`) + Imagen Grafo + README** | **0.5** | **Etapa F:** ambiente nocturno + SFX `.wav`, imagen PNG del grafo de escena y cierre final de `README.txt` |
 
 ---
 
@@ -60,11 +61,10 @@ root
   - `update_enemy()` con máquina de estados (`ACECHANDO`, `PERSIGUIENDO`, `HUYENDO`, `GAME_OVER`), dificultad progresiva según `notes_collected`, zonas seguras en fogatas (`safe_radius = 4.0`) y cambio `enemy_idle`/`enemy_walk` + espejado `scale.x`.
   - `reset_game()` en tecla `R` restaurando jugador, collider, Summoner, 8 notas y `game_state = "JUGANDO"`.
   - Documentado en `README.txt` y `explicacion.md`.
-- [ ] **Etapa E — Cinemática Inicial (Curva de Bézier) + HUD 2D:**
-  - Estado inicial `"CINEMATICA"` (~6s, saltable con `SPACE`) moviendo `top_camera` con `bezierCurve` de `aux11/P1.py` (ver Sección 4.2).
-  - HUD con `pyglet.text.Label` de `aux10/P4.py` (ver Sección 4.3), dibujado tras `world.draw()` con `glDisable(GL_DEPTH_TEST)`: `"NOTAS: X / 8"`, `"ZONA SEGURA"`, textos de lore en cinemática y pantallas `VICTORIA` / `GAME OVER (Presiona R para reintentar)`.
-  - Actualizar `README.txt` y `explicacion.md`.
-  - Commit sugerido: `feat(hud): agrega cinematica inicial con curva de Bezier y HUD de notas/estados`
+- [x] **Etapa E — Cinemática Inicial (Curva de Bézier) + HUD 2D (`Hardcore +2.5 pts`):**
+  - `bezierCurve()` (copiada de `aux11/P1.py`) y `update_cinematic()` en estado inicial `"CINEMATICA"` (~6s, saltable con `SPACE`) volando de `P0` a `P3 = [0, 4.5, 3.8]` sin saltos.
+  - `init_hud()` y `draw_hud()` con `pyglet.text.Label` y `glDisable(GL_DEPTH_TEST)` (`aux10/P4.py`): `"NOTAS: X / 8"`, `"ZONA SEGURA"`, barra de controles, lore en cinemática y pantallas `"PAUSA"`, `"VICTORIA"`, `"GAME OVER"`.
+  - Documentado en `README.txt` y `explicacion.md`.
 - [ ] **Etapa F — Audio (`pyglet.media`) + Cierre Final:**
   - Sonidos `.wav` en `assets/audio/`: ambiente nocturno en loop (`pyglet.media.Player`) + SFX (`streaming=False`) al recoger nota, proximidad de peligro y victoria/derrota.
   - Cerrar `README.txt` (controles, diagrama Scene Graph, tabla 7.0 pts, Declaración de Uso de IA completa) y `explicacion.md`.

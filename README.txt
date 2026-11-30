@@ -9,6 +9,7 @@ CONTROLES (en desarrollo)
   W A S D / Flechas : movimiento del jugador en el plano XZ
   Mouse             : apuntar linterna 360°
   F                 : prender / apagar linterna
+  SPACE             : saltar cinemática inicial
   R                 : reiniciar partida (posición, notas y enemigo)
   P                 : pausar / reanudar
   ESC               : cerrar ventana
@@ -152,3 +153,16 @@ Detalle de asistencia por componente:
    - `reset_game()` (tecla `R`): restaura posiciones iniciales del jugador y del
      Summoner, su collider, las 8 notas (`collected = False`, escala original),
      el contador `notes_collected` y `game_state = "JUGANDO"`.
+
+10. [Etapa E] Cinemática inicial con Curva de Bézier 3D + HUD 2D
+    (`slender.py` y `t3.py`):
+    - `bezierCurve(t, P0, P1, P2, P3)` (copiada de `aux11/P1.py`) y
+      `update_cinematic()`: estado inicial `"CINEMATICA"` (~6 segundos, saltable
+      con `SPACE`) que desplaza `top_camera.position` a lo largo de una curva de
+      Bézier cúbica 3D sobre el bosque aterrizando suavemente en `[0, 4.5, 3.8]`
+      (posición exacta de juego, sin saltos al pasar a `"JUGANDO"`).
+    - `init_hud()` y `draw_hud()` con `pyglet.text.Label` y
+      `glDisable(GL_DEPTH_TEST)` tras `world.draw()` (patrón de `aux10/P4.py`):
+      muestra `"NOTAS: X / 8"`, aviso `"ZONA SEGURA"`, barra de controles,
+      subtítulos de lore durante la cinemática y carteles centrales de
+      `"PAUSA"`, `"VICTORIA"` y `"GAME OVER"`.
