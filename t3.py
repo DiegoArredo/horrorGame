@@ -1,0 +1,239 @@
+import os
+import sys
+
+import numpy as np
+from pyglet import clock
+from pyglet.app import run
+from pyglet.gl import *  # type: ignore
+from pyglet.window import Window, key
+
+from slender import *
+from myUtils import myShapes
+from utils.drawables import Model
+from utils.scene_graph import SceneGraph
+
+sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
+
+WIDTH = 1366    
+HEIGHT = 768
+
+class Controller(Window):
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+
+      
+        self.time = 0
+
+        # Teclas de movimiento
+        self.left = False
+        self.right = False
+        self.up = False
+        self.down = False
+
+
+        self.pipeline = None
+        self.textures = {}
+
+
+        # listas de objetos
+
+        
+        self.direction = 1
+
+        #variable para pausa
+        self.paused = False
+
+        #variable para el dt
+        self.dt = 0
+
+        # variable para el toggle de la luz
+        self.light = True
+
+if __name__ == "__main__":
+
+    controller = Controller( WIDTH, HEIGHT, "Slender?" )
+
+    # Inicializa shaders y diccionario controller.textures (slender.py)
+    init_controller(controller)
+
+    # Cámara 2.5D inclinada 50° mirando hacia abajo desde atrás del jugador
+    top_camera = MyCam(np.array([0.0, 4.5, 3.8], dtype=np.float32))
+    top_camera.pitch = -np.radians(50.0)
+    top_camera.resize(WIDTH, HEIGHT)
+    top_camera.update()
+
+    # --- 0. PISO (Square acostado en XZ usando el tile oscuro (1, 4) de tileset.png 11x7) ---
+    ground_mesh = Model(
+        myShapes.Square["position"],
+        get_sprite_uv(col=1, gl_row=4, cols=11, rows=7),
+        index_data=myShapes.Square["indices"],
+        normal_data=myShapes.Square["normal"],
+    )
+
+
+    # --- 1. MESH BASE (imágenes completas sin recorte: casas, etc.) ---
+    base_mesh = Model(
+        myShapes.GroundedSquare["position"],
+        myShapes.GroundedSquare["uv"],
+        index_data=myShapes.GroundedSquare["indices"],
+        normal_data=myShapes.GroundedSquare["normal"]
+    )
+
+    # Models estáticos recortados desde sus sprite sheets (1 cuadro fijo)
+    tree_mesh = Model(
+        myShapes.GroundedSquare["position"],
+        get_sprite_uv(col=0, gl_row=3, cols=16, rows=4),
+        index_data=myShapes.GroundedSquare["indices"],
+        normal_data=myShapes.GroundedSquare["normal"]
+    )
+    campfire_mesh = Model(
+        myShapes.GroundedSquare["position"],
+        get_sprite_uv(col=0, gl_row=0, cols=12, rows=1),
+        index_data=myShapes.GroundedSquare["indices"],
+        normal_data=myShapes.GroundedSquare["normal"]
+    )
+    note_mesh = Model(
+        myShapes.GroundedSquare["position"],
+        get_sprite_uv(col=0, gl_row=15, cols=14, rows=25),
+        index_data=myShapes.GroundedSquare["indices"],
+        normal_data=myShapes.GroundedSquare["normal"]
+    )
+
+    # --- 2. MODELS DEL PERSONAJE PRINCIPAL (player_sheet.png: 12 cols x 2 filas, 24x32) ---
+    # Idle = fila 1 (arriba en OpenGL, 12 cuadros), Walk = fila 0 (abajo, 12 cuadros)
+    player_idle = crear_animacion(12, 2, gl_row=1, num_frames=12, pipeline=controller.pipeline)
+    player_walk = crear_animacion(12, 2, gl_row=0, num_frames=12, pipeline=controller.pipeline)
+
+    # --- 3. MODELS DEL ENEMIGO (enemy_sheet.png: 6 cols x 2 filas, 24x44) ---
+    # Idle = fila 1 (arriba en OpenGL, 6 cuadros), Move = fila 0 (abajo, 6 cuadros)
+    enemy_idle = crear_animacion(6, 2, gl_row=1, num_frames=6, pipeline=controller.pipeline)
+    enemy_walk = crear_animacion(6, 2, gl_row=0, num_frames=6, pipeline=controller.pipeline)
+
+    # El grafo de escena a usar, con su cámara por defecto
+    world = SceneGraph(top_camera)
+
+    # Piso horizontal: Square nace vertical en XY, así que se rota -90° en X para acostarlo en XZ
+    world.add_node(
+        "ground",
+        mesh=ground_mesh,
+        texture=controller.textures["tileset"],
+        pipeline=controller.pipeline,
+        position=[0.0, 0.0, 0.0],
+        rotation=[-np.pi / 2, 0.0, 0.0],
+        scale=[60.0, 60.0, 1.0],
+    )
+
+    # Se agregan el jugador y el enemigo (cull_face=False para poder voltear con scale.x negativo)
+    # Escalas proporcionadas al recorte real (22x32 -> ~1.0x1.4 | 24x44 -> ~1.1x2.0)
+    world.add_node(
+        "player",
+        mesh=player_idle[0],
+        texture=controller.textures["warden"],
+        pipeline=controller.pipeline,
+        position=[0.0, 0.0, 0.0],
+        rotation=[-np.radians(36), 0.0, 0.0],
+        scale=[1.0, 1.4, 1.0],
+        cull_face=False,
+    )
+
+    world.add_node(
+        "enemy",
+        mesh=enemy_idle[0],
+        texture=controller.textures["summoner"],
+        pipeline=controller.pipeline,
+        position=[8.0, 0.0, -8.0],
+        rotation=[-np.radians(36), 0.0, 0.0],
+        scale=[1.1, 2.0, 1.0],
+        cull_face=False,
+    )
+
+    world.update()
+
+
+    # ============================= NO MODIFICAR on_key_press ============================
+    @controller.event
+    def on_key_press(symbol, modifiers):
+
+        #Key presses para pausar "p"
+        if symbol == key.P:
+            controller.paused = not controller.paused
+
+        #Key presses para toggle de luz "f"
+        if symbol == key.F:
+            controller.light = not controller.light
+
+        if symbol == key.A or symbol == key.LEFT:
+            controller.left = True
+
+        if symbol == key.D or symbol == key.RIGHT:
+            controller.right = True
+
+        if symbol == key.W or symbol == key.UP:
+            controller.up = True
+
+        if symbol == key.S or symbol == key.DOWN:
+            controller.down = True
+    # ============================ on_key_release ============================
+    @controller.event
+    def on_key_release(symbol, modifiers):
+
+        if symbol == key.A or symbol == key.LEFT:
+            controller.left = False
+
+        if symbol == key.D or symbol == key.RIGHT:
+            controller.right = False
+
+        if symbol == key.W or symbol == key.UP:
+            controller.up = False
+
+        if symbol == key.S or symbol == key.DOWN:
+            controller.down = False
+
+
+    # ============================ update() ============================
+    def update(dt):
+        if controller.paused:
+            return
+
+        controller.time += dt
+        controller.dt = dt
+        
+        # Movimiento WASD del jugador y seguimiento de la cámara (slender.py)
+        update_player(world, controller)
+        update_camera(top_camera, dt, world)
+
+        # Animación del jugador (walk si se mueve, idle si está quieto)
+        se_mueve = controller.left or controller.right or controller.up or controller.down
+        frames = player_walk if se_mueve else player_idle
+        world["player"]["mesh"] = frames[int(controller.time * 10) % len(frames)]
+
+        # Animación del enemigo (idle por ahora; cuando hagamos la IA cambiará a enemy_walk)
+        world["enemy"]["mesh"] = enemy_idle[int(controller.time * 8) % len(enemy_idle)]
+
+        world.update()
+
+
+    # ============================ on_draw()============================
+    @controller.event
+    def on_draw():
+
+        glClearColor(0.05, 0.05, 0.08, 1.0)
+        controller.clear()
+
+        glEnable(GL_DEPTH_TEST)
+
+        glEnable(GL_BLEND)
+
+        glBlendFunc(
+            GL_SRC_ALPHA,
+            GL_ONE_MINUS_SRC_ALPHA
+        )
+        world.draw()
+
+    clock.schedule_interval(
+        update,
+        1 / 60
+    )
+
+    run()
