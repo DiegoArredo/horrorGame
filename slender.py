@@ -5,7 +5,7 @@ from pyglet.gl import *  # type: ignore
 
 from myUtils import myShapes
 from utils.camera import FreeCamera
-from utils.drawables import Model, Texture
+from utils.drawables import Material, Model, PointLight, Texture
 from utils.helpers import init_pipeline
 
 
@@ -67,17 +67,34 @@ def init_mapa(world, controller, meshes, seed=None):
 
     # Zona libre inicial alrededor del jugador en (0, 0) y del enemigo en (8, -8)
     ocupados = [(0.0, 0.0, 4.0), (8.0, -8.0, 2.5)]
+    mat = Material(ambient=[1.0, 1.0, 1.0], diffuse=[1.0, 1.0, 1.0], specular=[0.05, 0.05, 0.05], shininess=8.0)
 
-    # --- 1. FOGATAS (3 Zonas Seguras) ---
+    # --- 1. FOGATAS (3 Zonas Seguras con PointLight cálida + atenuación cuadrática) ---
     controller.campfires = []
     for i in range(3):
         cx, cz = buscar_pos(rng, ocupados, radio=3.8, limite=18.0)
+        cf_light = PointLight(
+            ambient=[0.22, 0.10, 0.03],
+            diffuse=[1.8, 0.90, 0.30],
+            specular=[0.0, 0.0, 0.0],
+            constant=1.0,
+            linear=0.14,
+            quadratic=0.05,
+        )
         world.add_node(f"campfire_{i}", attach_to="campfires", position=[cx, 0.0, cz])
+        world.add_node(
+            f"campfire_light_{i}",
+            attach_to=f"campfire_{i}",
+            position=[0.0, 1.1, 0.0],
+            light=cf_light,
+            pipeline=pipe,
+        )
         world.add_node(
             f"campfire_sprite_{i}",
             attach_to=f"campfire_{i}",
             mesh=meshes["campfire"],
             texture=tex["campfire"],
+            material=mat,
             pipeline=pipe,
             rotation=[tilt, 0.0, 0.0],
             scale=[1.4, 1.5, 1.0],
@@ -86,6 +103,7 @@ def init_mapa(world, controller, meshes, seed=None):
         controller.campfires.append({
             "name": f"campfire_{i}",
             "sprite": f"campfire_sprite_{i}",
+            "light": cf_light,
             "position": np.array([cx, 0.0, cz], dtype=np.float32),
             "safe_radius": 4.0,
         })
@@ -100,6 +118,7 @@ def init_mapa(world, controller, meshes, seed=None):
             attach_to="houses",
             mesh=meshes["base"],
             texture=tex["house"],
+            material=mat,
             pipeline=pipe,
             position=[hx, 0.0, hz],
             rotation=[-np.radians(40.0), 0.0, 0.0],
@@ -122,6 +141,7 @@ def init_mapa(world, controller, meshes, seed=None):
             attach_to="notes",
             mesh=meshes["note"],
             texture=tex["items"],
+            material=mat,
             pipeline=pipe,
             position=[nx, 0.25, nz],
             rotation=[tilt, 0.0, 0.0],
@@ -149,6 +169,7 @@ def init_mapa(world, controller, meshes, seed=None):
             attach_to="trees",
             mesh=meshes["tree"],
             texture=t_tex,
+            material=mat,
             pipeline=pipe,
             position=[tx, 0.0, tz],
             rotation=[tilt, 0.0, 0.0],
@@ -191,6 +212,27 @@ def update_camera(camera, dt, world):
     player_pos = world["player"]["position"]
     camera.position = player_pos + np.array([0.0, 4.5, 3.8], dtype=np.float32)
     camera.update()
+
+
+def update_lights(world, controller):
+    """
+    Actualiza la linterna 360° hacia el cursor del mouse y el parpadeo de las fogatas.
+    Como el jugador está centrado en la pantalla, el vector desde el centro de la ventana
+    al cursor (dx, -dy) da directamente el ángulo yaw en 360° sobre el plano XZ.
+    """
+    player_pos = world["player"]["position"]
+    dx = controller.mouse_x - controller.width / 2.0
+    dz = -(controller.mouse_y - controller.height / 2.0)  # arriba en pantalla = -Z
+    yaw = float(np.arctan2(dx, dz))
+
+    # Posición de la linterna a la altura del pecho y rotada 10° hacia el suelo + yaw 360°
+    world["flashlight"]["position"] = player_pos + np.array([0.0, 0.9, 0.0], dtype=np.float32)
+    world["flashlight"]["rotation"] = np.array([0.18, yaw, 0.0], dtype=np.float32)
+
+    # Parpadeo suave (flicker) en la intensidad cálida de las 3 fogatas
+    for i, cf in enumerate(controller.campfires):
+        pulso = 1.0 + 0.15 * np.sin(controller.time * 7.5 + i * 2.1)
+        cf["light"].diffuse = np.array([1.8 * pulso, 0.90 * pulso, 0.30 * pulso], dtype=np.float32)
 
 
 # ============================ HELPERS DE SPRITES Y CÁMARA ============================

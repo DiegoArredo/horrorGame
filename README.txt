@@ -18,8 +18,8 @@ ESTRUCTURA DEL PROYECTO
   slender.py       : funciones auxiliares y lógica del juego, adaptado desde
                      mi invaders.py de la Tarea 2.
   myUtils/         : versiones limpias y propias de las utilidades del proyecto
-                     (partiendo por `myShapes.py`, dejando solo las primitivas
-                     que se usan).
+                     (`myShapes.py` con las primitivas usadas y `mySceneGraph.py`
+                     con correcciones de optimización al grafo docente).
   utils/           : módulos provistos por el equipo docente sin modificar.
 
 ================================================================================
@@ -73,3 +73,45 @@ Detalle de asistencia por componente:
      3 fogatas (animadas con `crear_animacion(12, 1, ...)`), 2 casas, 8 notas y
      24 árboles organizados en grupos jerárquicos del `SceneGraph` (`campfires`,
      `houses`, `notes`, `trees`), ordenando las futuras ramas de luces antes del suelo.
+
+6. [Optimización] Diagnóstico de cuello de botella en `utils/scene_graph.py` y
+   creación de `myUtils/mySceneGraph.py`:
+   - Contexto: al poblar el mapa con ~48 nodos (24 árboles, 8 notas, 3 fogatas,
+     2 casas, suelo, jugador y enemigo), el juego corría lento (~18.2 FPS,
+     54.89 ms/frame). Le consulté a la IA cómo mejorar los FPS y me ayudó a
+     perfilar el loop de render e identificar dos fallos de optimización en el
+     `SceneGraph` provisto por el curso (`utils/scene_graph.py`):
+     1. Reinicialización redundante en GPU en `add_node()` (línea 42):
+        `mesh.init_gpu_data(pipeline)` se ejecutaba incondicionalmente en cada
+        llamada a `add_node()`, recreando y sobreescribiendo el buffer en GPU
+        24 veces para `tree_mesh` y 8 veces para `note_mesh` al reutilizar un
+        mismo `Model`. Se corrigió en `myUtils/mySceneGraph.py` verificando
+        `if mesh.gpu_data is None:` antes de inicializar.
+     2. Recálculo y subida redundante de la cámara en `draw()` (líneas 180-191):
+        dentro del ciclo `for src, dst in edges:` que recorre todos los nodos
+        del grafo, el código original llamaba a `current_pipeline.use()`,
+        `camera.get_view()` (`tr.lookAt`) y `camera.get_projection()`
+        (`tr.perspective`) en cada nodo del frame, repitiendo el cálculo y la
+        transferencia de matrices 4x4 a OpenGL decenas de veces por frame
+        aunque la cámara solo cambia una vez por actualización y todos los
+        nodos comparten el mismo `pipeline`. Se corrigió calculando `view_mat`
+        y `proj_mat` una sola vez antes del ciclo y activando/subiendo el
+        pipeline únicamente cuando `current_pipeline` cambia (reseteando el
+        pipeline activo después de procesar nodos de luz).
+   - Resultado medido en la misma escena de 48 nodos (Intel Arc Graphics):
+     se pasó de 54.89 ms/frame (~18.2 FPS) a 24.42 ms/frame (~41.0 FPS), una
+     mejora de 2.25x manteniendo `utils/scene_graph.py` original intacto.
+
+7. [Etapa B] Múltiples fuentes de luz simultáneas y atenuación cuadrática
+   (`tarea3.frag`, `slender.py` y `t3.py`):
+   - `tarea3.frag`: basado directamente en `shaders/textured_mesh_lit.frag`
+     entregado por el equipo docente, integrando `u_toggleLight` y el cono
+     `smoothstep` de mi `tarea2.frag`, difusa bilateral `abs(dot(...))` para
+     iluminar billboards desde 360° y `discard` en `texel.a < 0.1`.
+   - 3 tipos de luz simultáneos en `SceneGraph`:
+     1. `DirectionalLight` nocturna azulada tenue (`night_light`, como Aux 10).
+     2. `SpotLight` móvil 360° controlada con el cursor del mouse (`flashlight`,
+        calculando `yaw = arctan2(dx, dz)` respecto al centro de la ventana) con
+        atenuación cuadrática `1 / (kc + kl*d + kq*d^2)` y toggle con tecla `F`.
+     3. 3 `PointLight` cálidas naranjas colgadas de cada fogata (como Aux 8)
+        con atenuación cuadrática y parpadeo senoidal suave (`update_lights()`).

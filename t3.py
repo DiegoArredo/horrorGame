@@ -9,8 +9,8 @@ from pyglet.window import Window, key
 
 from slender import *
 from myUtils import myShapes
-from utils.drawables import Model
-from utils.scene_graph import SceneGraph
+from myUtils.mySceneGraph import SceneGraph
+from utils.drawables import DirectionalLight, Material, Model, SpotLight
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
 
@@ -51,8 +51,10 @@ class Controller(Window):
         #variable para el dt
         self.dt = 0
 
-        # variable para el toggle de la luz
+        # variable para el toggle de la luz (tecla F) y posición del mouse para linterna 360°
         self.light = True
+        self.mouse_x = WIDTH / 2.0
+        self.mouse_y = HEIGHT * 0.75  # parte apuntando hacia adelante (-Z)
 
 if __name__ == "__main__":
 
@@ -111,9 +113,44 @@ if __name__ == "__main__":
     enemy_idle = crear_animacion(6, 2, gl_row=1, num_frames=6, pipeline=controller.pipeline)
     enemy_walk = crear_animacion(6, 2, gl_row=0, num_frames=6, pipeline=controller.pipeline)
 
+    # Material mate base requerido por shaders/textured_mesh_lit.frag (como en aux10/P5.py)
+    mat = Material(ambient=[1.0, 1.0, 1.0], diffuse=[1.0, 1.0, 1.0], specular=[0.05, 0.05, 0.05], shininess=8.0)
+
     # El grafo de escena a usar, con su cámara por defecto
-    # Orden: primero ramas que llevarán luces (campfires, player) y luego el entorno
+    # Orden: primero luces (night_light, flashlight, campfires) y luego el resto del mundo
     world = SceneGraph(top_camera)
+
+    # 1. Luz direccional nocturna azulada bien tenue (como "sun" en aux10/P5.py)
+    world.add_node(
+        "night_light",
+        light=DirectionalLight(
+            ambient=[0.09, 0.10, 0.16],
+            diffuse=[0.08, 0.10, 0.16],
+            specular=[0.0, 0.0, 0.0],
+        ),
+        pipeline=controller.pipeline,
+        rotation=[-np.pi / 4, 0.0, 0.0],
+    )
+
+    # 2. Linterna 360° controlada con el mouse (SpotLight con atenuación cuadrática)
+    world.add_node(
+        "flashlight",
+        light=SpotLight(
+            ambient=[0.05, 0.05, 0.05],
+            diffuse=[2.2, 2.1, 1.85],
+            specular=[0.1, 0.1, 0.1],
+            constant=1.0,
+            linear=0.09,
+            quadratic=0.025,
+            cutOff=0.94,
+            outerCutOff=0.84,
+        ),
+        pipeline=controller.pipeline,
+        position=[0.0, 0.9, 0.0],
+        rotation=[0.18, np.pi, 0.0],
+    )
+
+    # 3. Grupo de fogatas (cada una llevará su PointLight cálida en init_mapa)
     world.add_node("campfires")
 
     # Jugador (cull_face=False para poder voltear con scale.x negativo)
@@ -121,6 +158,7 @@ if __name__ == "__main__":
         "player",
         mesh=player_idle[0],
         texture=controller.textures["warden"],
+        material=mat,
         pipeline=controller.pipeline,
         position=[0.0, 0.0, 0.0],
         rotation=[-np.radians(36), 0.0, 0.0],
@@ -133,13 +171,14 @@ if __name__ == "__main__":
         "ground",
         mesh=ground_mesh,
         texture=controller.textures["tileset"],
+        material=mat,
         pipeline=controller.pipeline,
         position=[0.0, 0.0, 0.0],
         rotation=[-np.pi / 2, 0.0, 0.0],
         scale=[60.0, 60.0, 1.0],
     )
 
-    # Genera fogatas, casas, 8 notas y 24 árboles en el grafo (slender.py)
+    # Genera fogatas (+ PointLights), casas, 8 notas y 24 árboles en el grafo (slender.py)
     meshes = {
         "base": base_mesh,
         "tree": tree_mesh,
@@ -152,6 +191,7 @@ if __name__ == "__main__":
         "enemy",
         mesh=enemy_idle[0],
         texture=controller.textures["summoner"],
+        material=mat,
         pipeline=controller.pipeline,
         position=[8.0, 0.0, -8.0],
         rotation=[-np.radians(36), 0.0, 0.0],
@@ -201,6 +241,10 @@ if __name__ == "__main__":
         if symbol == key.S or symbol == key.DOWN:
             controller.down = False
 
+    @controller.event
+    def on_mouse_motion(x, y, dx, dy):
+        controller.mouse_x = x
+        controller.mouse_y = y
 
     # ============================ update() ============================
     def update(dt):
@@ -210,9 +254,14 @@ if __name__ == "__main__":
         controller.time += dt
         controller.dt = dt
         
-        # Movimiento WASD del jugador y seguimiento de la cámara (slender.py)
+        # Movimiento WASD del jugador, cámara y luces (slender.py)
         update_player(world, controller)
         update_camera(top_camera, dt, world)
+        update_lights(world, controller)
+
+        # Toggle de linterna para el fragment shader (igual que en tarea2.py)
+        controller.pipeline.use()
+        controller.pipeline["u_toggleLight"] = controller.light
 
         # Animación del jugador (walk si se mueve, idle si está quieto)
         se_mueve = controller.left or controller.right or controller.up or controller.down
