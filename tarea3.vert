@@ -1,10 +1,7 @@
 #version 330
 
 // [ORIGEN] Base: tarea2.vert (equipo docente T2 / shaders/textured_mesh_lit.vert).
-// [ETAPA 2 - Nivel 3 IS] Se agregan u_uvScale y u_uvOffset para recortar y animar
-// un cuadro específico dentro de cualquier Sprite Sheet en GPU, sin recrear la malla.
-// Para mallas normales (como el suelo multi-tile), sus valores por defecto (1,1) y (0,0)
-// dejan fragTexCoord = texCoord intacto.
+// Comentarios en ASCII puro para compatibilidad con open() sin encoding en utils/helpers.py (Windows cp1252).
 
 in vec3 position;
 in vec2 texCoord;
