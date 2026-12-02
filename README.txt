@@ -1,5 +1,5 @@
 ================================================================================
- CC3501 - Tarea 3: Slender? (Survival Horror 2.5D Pixel Art)
+ CC3501 - Tarea 3: ASHLIGHT - THE EIGHT NOTES (Survival Horror 2.5D Pixel Art)
  Autor: Diego Arredondo Arce
  Sección 01 - Profesores: Valentín Muñoz y Nancy Hitschfeld
 ================================================================================

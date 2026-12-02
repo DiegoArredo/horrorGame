@@ -1,6 +1,6 @@
 # AGENTS.md — Instrucciones del Proyecto `T3Mine` (Tarea 3 CC3501)
 
-Este archivo define las reglas, el contexto y la forma de trabajo acordada con **Diego Arredondo Arce** (CC3501 - Computación Gráfica, Sección 01, Profs. Valentín Muñoz y Nancy Hitschfeld) para completar su **Tarea 3 ("Slender?": Survival Horror 2.5D Pixel Art, estilo cámara *Don't Starve* ~50°)** con meta **7.0**.
+Este archivo define las reglas, el contexto y la forma de trabajo acordada con **Diego Arredondo Arce** (CC3501 - Computación Gráfica, Sección 01, Profs. Valentín Muñoz y Nancy Hitschfeld) para completar su **Tarea 3 ("ASHLIGHT - THE EIGHT NOTES": Survival Horror 2.5D Pixel Art, estilo cámara *Don't Starve* ~50°)** con meta **7.0**.
 
 > **Nota para entrega final:** Este archivo (`AGENTS.md`) y `PLAN.md` son solo de coordinación entre PCs; al armar el `.zip` final de entrega pueden omitirse.
 

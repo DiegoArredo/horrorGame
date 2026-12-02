@@ -1,278 +1,179 @@
-# Guía Técnica y de Ingeniería Inversa — `T3Mine/` (CC3501)
+# Guía Técnica y de Estudio — `ASHLIGHT - THE EIGHT NOTES` (Tarea 3 CC3501)
 
-Este documento es tu referencia de estudio personal. Para cada parte que hoy existe en `T3Mine/`, explica:
-1. **Dónde está en el curso o en tu Tarea 2** (archivo y líneas exactas).
-2. **Cómo funciona originalmente** esa pieza del framework docente.
-3. **Qué adaptamos exactamente para `T3Mine/`, dónde y por qué.**
+Este documento resume **qué hace cada parte de tu código**, **de qué archivo de tu Tarea 2 o auxiliares del curso viene**, y **qué decisiones diferentes tomaste y por qué**, para que puedas explicarlo con seguridad en el video del Quiz 3 (máx. 3 minutos).
 
----
-
-## 1. Arquitectura General y Game Loop (`t3.py` y `slender.py`)
-
-### Fuente en el curso / T2
-- [tarea2.py](file:///c:/Users/Diego/Desktop/GráficaT3/T2/T2-Resolución/tarea2.py#L18-L209) (plantilla base + tu `update()`).
-- [invaders.py](file:///c:/Users/Diego/Desktop/GráficaT3/T2/T2-Resolución/invaders.py#L16-L265) (funciones modulares `init_controller`, `init_enemies`, `update_*`).
-
-### Cómo funcionaba originalmente
-- `Controller(Window)` hereda de `pyglet.window.Window` y guarda el estado global del juego (teclas presionadas como booleanos, tiempo `dt`, listas de objetos, pipeline y texturas).
-- `clock.schedule_interval(update, 1 / 60)` llama a `update(dt)` 60 veces por segundo para mover objetos y llamar a `world.update()` (que recalcula las matrices de transformación del grafo).
-- `@controller.event def on_draw()` limpia la pantalla, activa `GL_DEPTH_TEST` (Z-buffer para que lo cercano tape lo lejano) y `GL_BLEND` (transparencia alfa), y llama a `world.draw()`.
-
-### Qué adaptamos en `T3Mine/` y por qué
-- En [t3.py](file:///c:/Users/Diego/Desktop/GráficaT3/T3Mine/t3.py#L20-L59):
-  - Agregamos `self.up` y `self.down` además de `left`/`right`, porque ahora caminas en 2D sobre el plano XZ (no solo en X como la nave de T2).
-  - Reemplazamos `self.atlas` (una sola textura) por un diccionario `self.textures = {}` cargado en `init_controller()` ([slender.py](file:///c:/Users/Diego/Desktop/GráficaT3/T3Mine/slender.py#L14-L39)) con `GL_NEAREST` para mantener píxeles retro nítidos.
-  - Quitamos `controller.set_exclusive_mouse(True)` para dejar libre el cursor del mouse y poder apuntar la linterna en 360°.
-  - Movimos `glClearColor(...)` **antes** de `controller.clear()` en `on_draw()` ([t3.py](file:///c:/Users/Diego/Desktop/GráficaT3/T3Mine/t3.py#L283-L284)), porque OpenGL usa el color configurado previamente cuando ejecuta `clear()`.
+> **Recuerda lo que dice `Tarea3.pdf` sobre el video:** *"No debe explicar línea por línea su código, sino la lógica general de su proyecto y las principales funciones"* y mostrar en ejecución dónde se ven las componentes técnicas.
 
 ---
 
-## 2. Primitivas y Pivotes (`utils/shapes.py` y `GroundedSquare` en `slender.py`)
+## 1. Arquitectura General (`t3.py` y `slender.py`)
 
-### Fuente en el curso / T2
-- [utils/shapes.py](file:///home/arre/Documents/GraficaT3/horrorGame/utils/shapes.py#L51-L73) (`Square`), usado en auxiliares como [aux8/p2.py](file:///home/arre/Documents/GraficaT3/CC3501/auxiliares2026-1/aux8/p2.py#L111-L118) (`"rug"`).
+El proyecto usa exactamente la misma separación de tu Tarea 2 ([tarea2.py](file:///home/arre/Documents/GraficaT3/SpaceInvaders/tarea2.py) + [invaders.py](file:///home/arre/Documents/GraficaT3/SpaceInvaders/invaders.py)) y los módulos oficiales del curso en `utils/` sin modificarlos (`SceneGraph`, `shapes`, `colliders`, `FreeCamera`, `Model`, `Texture`, `Material`, luces):
 
-### Cómo funcionaba originalmente
-`shapes.Square` define un cuadrado de `1×1` **parado en el plano XY (`z = 0`)** con su origen local `(0, 0, 0)` en el **centro**:
-```python
-'position': [
-    -0.5, -0.5, 0.0,   # vértice 0: abajo-izq
-     0.5, -0.5, 0.0,   # vértice 1: abajo-der
-     0.5,  0.5, 0.0,   # vértice 2: arriba-der
-    -0.5,  0.5, 0.0],  # vértice 3: arriba-izq
-'indices': [0, 1, 2,  2, 3, 0]  # 2 triángulos en sentido antihorario (CCW)
+- **[t3.py](file:///home/arre/Documents/GraficaT3/horrorGame/t3.py):** ventana `Controller(Window)` (1366×768), creación de la cámara `top_camera`, las animaciones, el grafo `world = SceneGraph(top_camera)`, eventos de teclado/mouse (`on_key_press`, `on_key_release`, `on_mouse_motion`), `update(dt)` a 60 FPS y `on_draw()`.
+- **[slender.py](file:///home/arre/Documents/GraficaT3/horrorGame/slender.py):** todas las funciones de inicialización y actualización (`init_controller`, `init_mapa`, `init_colliders`, `init_hud`, `update_player`, `resolve_collisions`, `update_notes`, `update_enemy`, `reset_game`, `update_camera`, `bezierCurve`, `update_cinematic`, `draw_hud`, `update_lights`, `get_sprite_uv`, `crear_animacion` y `MyCam`).
+- **[tarea3.vert](file:///home/arre/Documents/GraficaT3/horrorGame/tarea3.vert):** idéntico a [tarea2.vert](file:///home/arre/Documents/GraficaT3/SpaceInvaders/tarea2.vert).
+- **[tarea3.frag](file:///home/arre/Documents/GraficaT3/horrorGame/tarea3.frag):** basado en [textured_mesh_lit.frag](file:///home/arre/Documents/GraficaT3/horrorGame/shaders/textured_mesh_lit.frag) del curso (`aux10`) + tu foco `smoothstep` y `u_toggleLight` de [tarea2.frag](file:///home/arre/Documents/GraficaT3/SpaceInvaders/tarea2.frag).
+
+### Diferencias principales respecto a tu Tarea 2
+1. **Movimiento en 2D (plano XZ):** además de `left`/`right`, agregamos `up`/`down` para caminar en todo el bosque.
+2. **Diccionario de texturas (`controller.textures`):** en T2 había un solo `atlas.png`; aquí cargamos varias hojas pixel art (`tileset`, `warden`, `summoner`, `tree1`, `tree2`, `campfire`, `items`, `house`) con `GL_NEAREST` para que los píxeles no se vean borrosos.
+3. **Cursor libre (sin `set_exclusive_mouse(True)`):** dejamos el cursor visible/libre para apuntar la linterna en 360° con la posición `(x, y)` del mouse.
+4. **Cámara 2.5D inclinada `-50°`:** `top_camera` es `MyCam` (igual que T2) posicionada `[0.0, 4.5, 3.8]` detrás del jugador y mirando `-50°` hacia abajo, llamando a `top_camera.resize(WIDTH, HEIGHT)` para que use la proporción `1366/768` y no estire los sprites.
+
+---
+
+## 2. Primitivas, Texturas de Atlas y Animaciones (`1.0 pts` — Principiante)
+
+*Componente oficial de `Tarea3.pdf`: **Mapeo de Texturas de un Atlas**.*
+
+### De dónde viene
+- `shapes.Square` de [utils/shapes.py](file:///home/arre/Documents/GraficaT3/horrorGame/utils/shapes.py#L51-L73) (usado en [aux8/p2.py](file:///home/arre/Documents/GraficaT3/CC3501/auxiliares2026-1/aux8/p2.py#L111-L118)).
+- `get_atlas_uv()` de tu [invaders.py](file:///home/arre/Documents/GraficaT3/SpaceInvaders/invaders.py#L269-L290) y [aux6/P2-AB.py](file:///home/arre/Documents/GraficaT3/CC3501/auxiliares2026-1/aux6/P2-AB.py#L45-L55).
+- `Model.init_gpu_data(pipeline)` visto en [aux9_Spotlights.py](file:///home/arre/Documents/GraficaT3/CC3501/auxiliares2024-1/aux9_Spotlights.py#L68).
+
+### Decisiones importantes y por qué
+1. **`shapes.Square` para el suelo vs `GroundedSquare` para sprites ([slender.py](file:///home/arre/Documents/GraficaT3/horrorGame/slender.py#L15-L29)):**
+   - El suelo usa `shapes.Square` oficial (centrado en `[-0.5, 0.5]`), rotado `-90°` en X para acostarlo horizontal en `y = 0` y escalado `[60, 60, 1]`.
+   - Para los personajes, árboles, casas, fogatas y notas definimos `GroundedSquare`: es el mismo cuadrado, pero con `y` en `[0.0, 1.0]` en vez de `[-0.5, 0.5]`. Así el pivote `(0, 0, 0)` queda justo en los **pies/base** del sprite; al escalarlos o inclinarlos `-36°` hacia la cámara, quedan apoyados exactamente en el suelo y nada queda enterrado.
+2. **`get_sprite_uv(col, gl_row, cols, rows)` ([slender.py](file:///home/arre/Documents/GraficaT3/horrorGame/slender.py#L725-L734)):**
+   - Es la misma fórmula que `get_atlas_uv` de T2, pero usando cantidad de columnas y filas (`1 / cols` y `1 / rows`) para que funcione con cualquier sprite sheet (jugador `12×2`, enemigo `6×2`, fogatas `12×1`, tileset `11×7`, árboles `16×4`, ítems `14×25`).
+   - Como `Texture` del curso voltea verticalmente las imágenes (`FLIP_TOP_BOTTOM`), en OpenGL la fila `gl_row = 0` es la fila **inferior** de la imagen.
+3. **Sprite sheets recortados (`player_sheet.png` y `enemy_sheet.png`):**
+   - Los PNG originales traían mucho espacio transparente lateral para otras animaciones, haciendo que el personaje saltara hacia un costado al voltearse. Se recortaron centrados en 2 filas limpias: Idle arriba (`gl_row=1`) y Walk/Move abajo (`gl_row=0`).
+4. **`crear_animacion()` + `cull_face=False` ([slender.py](file:///home/arre/Documents/GraficaT3/horrorGame/slender.py#L737-L749)):**
+   - Crea una lista de `Model` (uno por cuadro) y llama `m.init_gpu_data(pipeline)` en cada uno. Luego en `update()` simplemente cambiamos `world["player"]["mesh"] = frames[frame_actual]` según `controller.time`.
+   - Usamos `cull_face=False` porque al girar un personaje hacia la izquierda ponemos `scale.x` negativo; eso invierte el orden de los triángulos y con culling activado OpenGL lo volvería invisible.
+
+---
+
+## 3. Grafo de Escena Jerárquico y Mapa Procedural (`t3.py` e `init_mapa`)
+
+### Estructura del Scene Graph (`utils.scene_graph.SceneGraph` oficial)
+```text
+root
+├── night_light          (DirectionalLight nocturna tenue)
+├── flashlight           (SpotLight blanca 360° controlada con el mouse, toggle F)
+├── player_light         (PointLight halo corto siguiendo al jugador)
+├── campfires
+│   ├── campfire_0
+│   │   ├── campfire_light_0   (PointLight naranja cálida con parpadeo)
+│   │   └── campfire_sprite_0  (GroundedSquare animado 12x1)
+│   ├── campfire_1  (luz + sprite)
+│   └── campfire_2  (luz + sprite)
+├── player               (GroundedSquare animado Idle/Walk, rotX -36°, scale.x ±1)
+├── ground               (shapes.Square 60x60 rotado -90° en X)
+├── houses               (house_0 .. house_1, rotX -40°)
+├── notes                (note_0 .. note_7, levitan en Y)
+├── trees                (tree_0 .. tree_23, 2 tipos de Blood Tree)
+└── enemy                (GroundedSquare Summoner Idle/Walk, rotX -36°)
 ```
-Toda rotación y escalado en `SceneGraph` ocurre alrededor del origen local `(0, 0, 0)` del mesh.
 
-### Qué adaptamos en `horrorGame/` y por qué
-Usamos `shapes.Square` directamente de `utils/shapes.py` sin modificarlo, y definimos en [slender.py](file:///home/arre/Documents/GraficaT3/horrorGame/slender.py#L14-L32) un solo diccionario pequeño **`GroundedSquare`**:
-1. **`shapes.Square` (oficial del curso):** lo usamos para el piso `"ground"` porque queremos el terreno centrado en `(0, 0, 0)`. Como nace vertical en XY, le aplicamos `rotation=[-np.pi / 2, 0.0, 0.0]` para acostarlo horizontal en XZ (`y = 0`) y `scale=[60.0, 60.0, 1.0]`. Al rotarlo `-90°` en X, su normal `(0, 0, 1)` pasa a `(0, +1, 0)` (mira hacia arriba) y el culling no lo descarta.
-2. **`GroundedSquare` (en `slender.py`):** es el mismo `shapes.Square`, solo corriendo `y` de `[-0.5, 0.5]` a **`[0.0, 1.0]`**:
-   ```python
-   'position': [
-       -0.5, 0.0, 0.0,
-        0.5, 0.0, 0.0,
-        0.5, 1.0, 0.0,
-       -0.5, 1.0, 0.0]
-   ```
-   - **Por qué:** así el origen `(0, 0, 0)` queda en los **pies/base** del sprite. Al poner cualquier entidad en `position=[x, 0.0, z]`, escalarla en altura o inclinarla `-36°` hacia la cámara (`rotation=[-np.radians(36), 0, 0]`), sus pies siguen clavados exactamente en `y = 0` y nada queda enterrado bajo el piso.
+### Dos decisiones clave del grafo
+1. **Por qué las luces van primero en el grafo:** `SceneGraph.draw()` recorre los nodos en profundidad (`edge_dfs`) en el orden en que se agregaron. Al agregar `night_light`, `flashlight`, `player_light` y `campfires` antes que el piso, jugador, casas, notas, árboles y enemigo, nos aseguramos de que todas las luces ya hayan subido sus uniforms al shader antes de dibujar cualquier malla.
+2. **Por qué `flashlight` y `player_light` cuelgan de `"root"` y no de `"player"`:** el nodo `"player"` tiene `scale.x = ±1` (al mirar izquierda/derecha) y `rotation.x = -36°` (inclinación del billboard). Si la linterna fuera hija de `"player"`, al voltear el sprite el haz de luz se invertiría. Colgándola de `"root"` y copiando la posición del jugador en `update_lights()` evitamos ese problema.
+3. **Generación del mapa (`buscar_pos` e `init_mapa`, [slender.py](file:///home/arre/Documents/GraficaT3/horrorGame/slender.py#L90-L276)):** coloca aleatoriamente 3 fogatas, 2 casas, 8 notas y 24 árboles guardando una lista `ocupados` con radios mínimos (dejando libre el origen `(0, 0)` del jugador y `(8, -8)` del enemigo) para que nada se superponga. Además cada fogata es un nodo padre (`campfire_i`) del que cuelgan su luz y su sprite, usando herencia de transformaciones del grafo.
 
 ---
 
-## 3. Texturas, Coordenadas UV y Animaciones (`slender.py` y `t3.py`)
+## 4. Iluminación Múltiple Simultánea (`2.0 pts` — Experto) y Atenuación Cuadrática (`1.5 pts` — Intermedio)
 
-### Fuente en el curso / T2
-- `get_atlas_uv()` en [invaders.py](file:///c:/Users/Diego/Desktop/GráficaT3/T2/T2-Resolución/invaders.py#L269-L290) y [aux6/P2-AB.py](file:///c:/Users/Diego/Desktop/GráficaT3/CC3501/auxiliares2026-1/aux6/P2-AB.py#L45-L55).
-- Carga de texturas con volteo vertical en [T3Mine/grafica/textures.py](file:///c:/Users/Diego/Desktop/GráficaT3/T3Mine/grafica/textures.py#L47-L48):
-  ```python
-  if flip_top_bottom:
-      image = image.transpose(Image.FLIP_TOP_BOTTOM)
-  ```
-- Subida a GPU de un `Model` en [T3Mine/utils/drawables.py](file:///c:/Users/Diego/Desktop/GráficaT3/T3Mine/utils/drawables.py#L87-L115).
+*Componentes oficiales de `Tarea3.pdf`:*
+- ***Múltiples fuentes de luz de distinto tipo y en Simultáneo*** *(Experto, 2.0 pts)*
+- ***Luz Posicional con atenuación cuadrática por distancia*** *(Intermedio, 1.5 pts)*
 
-### Cómo funcionaba originalmente
-En la T2 había un solo `atlas.png` donde todos los sprites medían `11×8` píxeles, y `get_atlas_uv(xoffset, yoffset, atlas)` dividía `11 / atlas.width` y `8 / atlas.height` para entregar las 4 esquinas UV `[u0, v0, u1, v0, u1, v1, u0, v1]` de una celda y guardarlas fijas dentro de un `Model`.
+### Las 3 clases de luz activas al mismo tiempo
+1. **`DirectionalLight` (`night_light`):** luz ambiental nocturna muy oscura (`ambient=[0.015, 0.015, 0.02]`), para que el bosque sea tenebroso y no veas al enemigo sin alumbrarlo.
+2. **`PointLight` (4 en total):**
+   - 3 fogatas cálidas naranjas (`campfire_light_0..2`) con parpadeo suave usando `sin()` en `update_lights()`.
+   - 1 luz corta pegada al jugador (`player_light`) para distinguir tu propio personaje y las notas justo a tus pies (ya que la linterna apunta hacia adelante).
+3. **`SpotLight` (`flashlight`):** linterna blanca de largo alcance que gira 360° siguiendo el cursor del mouse y se prende/apaga con la tecla `F`.
 
-Además, como `textures.py` aplica `FLIP_TOP_BOTTOM`, en OpenGL `v = 0` siempre queda en la **fila inferior** de la imagen y `v = 1` en la **fila superior**.
+### Atenuación cuadrática física en [tarea3.frag](file:///home/arre/Documents/GraficaT3/horrorGame/tarea3.frag#L84-L130)
+Tanto `computePointLight` como `computeSpotLight` calculan la distancia $d = \|\text{light.position} - \text{fragPos}\|$ por fragmento y atenúan la luz con:
 
-### Qué adaptamos en `T3Mine/` y por qué
-1. **Preprocesamiento de sprite sheets (`player_sheet.png` y `enemy_sheet.png`):**
-   - Los PNG originales (`The Dark Warden 97x32.png` y `Summoner 46x 44.png`) tenían espacio transparente lateral para animaciones de ataque, dejando al personaje descentrado. Eso hacía que al voltear el sprite con `scale.x` negativo saltara hacia el costado.
-   - Recortamos con Pillow dos hojas limpias con solo las 2 filas que usas (**Idle** arriba = `gl_row 1`, **Walk/Move** abajo = `gl_row 0`):
-     - `player_sheet.png` (`288×64`, `12×2` celdas de `24×32` centradas).
-     - `enemy_sheet.png` (`144×88`, `6×2` celdas de `24×44` centradas).
-2. **`get_sprite_uv(col, gl_row, cols, rows)`** ([slender.py](file:///c:/Users/Diego/Desktop/GráficaT3/T3Mine/slender.py#L237-L246)):
-   - Es algebraicamente idéntica a `get_atlas_uv` (porque `sizex / (cols * sizex) = 1 / cols`), pero sirve para cualquier PNG sin importar cuántos píxeles mida cada celda (`12×2`, `6×2`, `16×4`, `12×1`, `14×25`, `11×7`).
-3. **`crear_animacion(cols, rows, gl_row, num_frames, pipeline)`** ([slender.py](file:///c:/Users/Diego/Desktop/GráficaT3/T3Mine/slender.py#L249-L261)):
-   - Crea una lista de `Model` (uno por cuadro) igual que creabas `red_enemy_mesh` en la T2, **llamando explícitamente a `m.init_gpu_data(pipeline)`**.
-   - **Por qué hace falta `m.init_gpu_data(pipeline)`:** el `SceneGraph` solo llama a `init_gpu_data` sobre el *primer* `mesh` pasado a `add_node()`. Como en `update()` vamos cambiando `world["player"]["mesh"] = frames[idx]`, todos los cuadros de la lista deben estar subidos a GPU de antemano.
-4. **`cull_face=False` en billboards:**
-   - En [drawables.py](file:///c:/Users/Diego/Desktop/GráficaT3/T3Mine/utils/drawables.py#L116-L123), `Model.draw()` activa `GL_CULL_FACE` por defecto (oculta triángulos en sentido horario). Al girar un sprite con `scale.x` negativo, los triángulos se espejan a horario; `cull_face=False` evita que el personaje desaparezca al mirar a la izquierda.
+$$\text{attenuation} = \frac{1}{k_c + k_l \cdot d + k_q \cdot d^2}$$
 
----
+- En las **fogatas** y `player_light` usamos coeficientes mayores (`linear=0.55, quadratic=0.65`) para crear un círculo cálido acotado alrededor del fuego.
+- En la **linterna** usamos coeficientes pequeños (`linear=0.03, quadratic=0.006`) para que el haz llegue lejos entre los árboles.
 
-## 4. Cámara 2.5D y Movimiento WASD (`slender.py` y `t3.py`)
+### Los 4 cambios exactos en [tarea3.frag](file:///home/arre/Documents/GraficaT3/horrorGame/tarea3.frag) respecto a `shaders/textured_mesh_lit.frag`
+1. **`uniform bool u_toggleLight`:** igual que en tu [tarea2.frag](file:///home/arre/Documents/GraficaT3/SpaceInvaders/tarea2.frag), permite prender y apagar la `SpotLight` con la tecla `F`.
+2. **Cono `smoothstep` en `computeSpotLight`:** tomado directamente de tu [tarea2.frag](file:///home/arre/Documents/GraficaT3/SpaceInvaders/tarea2.frag#L31-L37) (`normalize(fragPos - light.position)` y `smoothstep(outerCutOff, cutOff, angle)`) para tener un borde suave del foco.
+3. **`abs(dot(normal, lightDir))` en vez de `max(..., 0.0)`:** como los sprites 2.5D son planos 2D con normal hacia `+Z`, con `max` cualquier luz detrás de un árbol daba `0` y el sprite quedaba completamente negro. Con `abs` los sprites reciben luz desde los 360°.
+4. **`if (texel.a < 0.1) discard;`:** descarta los píxeles transparentes del sprite antes de escribir en el Z-buffer; sin `discard`, los bordes transparentes de un árbol taparían al jugador o al enemigo que pasen por detrás.
 
-### Fuente en el curso / T2
-- `FreeCamera` en [T3Mine/utils/camera.py](file:///c:/Users/Diego/Desktop/GráficaT3/T3Mine/utils/camera.py#L54-L77).
-- `MyCam(FreeCamera)`, `update_ship()` y `update_camera()` en [invaders.py](file:///c:/Users/Diego/Desktop/GráficaT3/T2/T2-Resolución/invaders.py#L164-L306).
-
-### Cómo funcionaba originalmente
-- `FreeCamera` calcula su vector `forward` a partir de `yaw` (por defecto `-pi/2`, mirando hacia `-Z`) y `pitch`, y construye `lookAt(position, position + forward, up)`.
-- En `camera.py` (líneas 4–5), `Camera` inicializa `width = 640, height = 640` por defecto.
-- En la T2, `update_ship()` solo movía `position[0]` con `np.clip`, y `update_camera()` ponía `ship_camera.position = ship_position + np.array([0, 2, 2.3])`.
-
-### Qué adaptamos en `T3Mine/` y por qué
-- **`top_camera`** ([t3.py](file:///c:/Users/Diego/Desktop/GráficaT3/T3Mine/t3.py#L61-L65)):
-  - Reutilizamos `MyCam` sin modificar `utils/camera.py`.
-  - Fijamos `top_camera.pitch = -np.radians(50.0)` y posición relativa `[0.0, 4.5, 3.8]` detrás del jugador (`4.5 / 3.8 ≈ tan(50°)` → el jugador cae justo en el centro exacto de la pantalla).
-  - Llamamos `top_camera.resize(WIDTH, HEIGHT)` para que la matriz de perspectiva use la proporción `1366/768` de tu ventana en vez del `640/640` por defecto (sin eso los sprites se estiran horizontalmente).
-- **`update_player()`** ([slender.py](file:///c:/Users/Diego/Desktop/GráficaT3/T3Mine/slender.py#L190-L209)):
-  - Extiende tu `update_ship()` a los ejes `X` y `Z`, normalizando el vector dirección (`direction /= norm`, igual que `MyCam.time_update`) para que caminar en diagonal no sea más rápido, y multiplicando por `controller.dt` para velocidad independiente de los FPS.
+### Cómo apunta la linterna en 360° (`update_lights`, [slender.py](file:///home/arre/Documents/GraficaT3/horrorGame/slender.py#L705-L721))
+Como la cámara sigue al jugador con offset fijo, el jugador siempre queda en el **centro de la ventana `(width/2, height/2)`**. Calculamos el vector desde el centro al cursor `(dx, dz)` (invirtiendo `y` porque arriba en pantalla es `-Z` en el mundo) y sacamos el ángulo con `yaw = np.arctan2(dx, dz)`. Luego aplicamos `rotation = [0.18, yaw, 0.0]` (los `0.18 rad` inclinan un poco el haz hacia el suelo).
 
 ---
 
-## 5. Grafo de Escena Oficial (`utils/scene_graph.py` e `init_mapa`)
+## 5. Colisiones AABB y Recolección de Notas (`1.5 pts` — Intermedio)
 
-### Fuente en el curso / T2
-- [utils/scene_graph.py](file:///home/arre/Documents/GraficaT3/horrorGame/utils/scene_graph.py) (código docente usado directamente sin modificar, igual que en T2 y todos los auxiliares).
-- Grafo por grupos padre/hijo visto en [aux7/P2.py](file:///home/arre/Documents/GraficaT3/CC3501/auxiliares2026-1/aux7/P2.py#L94-L165).
+*Componente oficial de `Tarea3.pdf`: **Detección y Respuesta Discreta de Colisiones**.*
 
-### Cómo funciona `SceneGraph` por dentro
-Usa `networkx.DiGraph`:
-- `update()` recorre el árbol en profundidad (`edge_dfs`) multiplicando `M_hijo_mundo = M_padre_mundo @ M_local`. Por eso, al colgar `campfire_light_0` bajo `campfire_0`, la luz hereda automáticamente la posición de la fogata.
-- `draw()` hace **una sola pasada `edge_dfs`** en el orden en que los nodos fueron agregados:
-  - Si un nodo tiene `light`, sube sus uniforms al shader y hace `continue`.
-  - Si tiene `mesh`, sube `u_material`, bindea la textura, sube `u_model` y llama `mesh.draw()`.
-  - **Consecuencia clave:** agregamos `night_light`, `flashlight`, `player_light` y `campfires` **antes** que `player`, `ground`, `houses`, `notes`, `trees` y `enemy` para que todas las luces ya estén actualizadas en el shader antes de dibujar el mapa.
+### De dónde viene
+- `CollisionManager` y `AABB` de [utils/colliders.py](file:///home/arre/Documents/GraficaT3/horrorGame/utils/colliders.py) sin modificar.
+- Empuje de resolución basado en `resolve_collision` de [aux10/P5.py](file:///home/arre/Documents/GraficaT3/CC3501/auxiliares2026-1/aux10/P5.py#L96-L119).
+- Ocultado con `scale = [0, 0, 0]` igual que en tu [invaders.py](file:///home/arre/Documents/GraficaT3/SpaceInvaders/invaders.py#L195).
 
-### Simplificación de estilo T2 (`slender.py` y `tarea3.vert`)
-- Se descartó mantener copias propias en `myUtils/` y se volvió a importar directamente `from utils.scene_graph import SceneGraph` y `from utils import shapes` (como en `tarea2.py`), corriendo a ~35 FPS fluidos.
-- `tarea3.vert` quedó idéntico a `tarea2.vert` (sin uniforms sin uso).
-- En `slender.py` se priorizó código simple y directo al estilo T2/auxiliares: `np.random.uniform`, `distancia_xz()` con `np.sqrt`, `if/else` explícitos en `update_player()` / `resolve_collisions()` / `update_enemy()` y sin indexación avanzada de NumPy.
-
----
-
-## 6. Iluminación Múltiple Simultánea y Linterna 360° (`tarea3.frag`, `slender.py` y `t3.py`)
-
-### Fuentes en el curso / T2
-- **Shader base:** [T3Mine/shaders/textured_mesh_lit.frag](file:///c:/Users/Diego/Desktop/GráficaT3/T3Mine/shaders/textured_mesh_lit.frag) (idéntico a `auxiliares2026-1/aux10/shaders/phong.frag`).
-- **Tu foco y toggle `F`:** [T2/T2-Resolución/tarea2.frag](file:///c:/Users/Diego/Desktop/GráficaT3/T2/T2-Resolución/tarea2.frag#L12-L82).
-- **Uso de las 3 clases de luz en `SceneGraph`:**
-  - `DirectionalLight` + `Material`: [aux10/P5.py](file:///c:/Users/Diego/Desktop/GráficaT3/CC3501/auxiliares2026-1/aux10/P5.py#L297-L307).
-  - Múltiples `PointLight` en el grafo: [aux8/p2.py](file:///c:/Users/Diego/Desktop/GráficaT3/CC3501/auxiliares2026-1/aux8/p2.py#L81-L97).
-  - `SpotLight`: [aux9_Spotlights.py](file:///c:/Users/Diego/Desktop/GráficaT3/CC3501/auxiliares2024-1/aux9_Spotlights.py#L105-L112).
-
-### Cómo funciona el sistema de luces del curso por dentro
-`mySceneGraph.py` (copia del docente) ya tiene programado el enlace automático con `shaders/textured_mesh_lit.frag`:
-- Cada `DirectionalLight` rellena `u_dirLight.{direction, ambient, diffuse, specular}`.
-- Cada `PointLight` incrementa `u_numPointLights` y rellena `u_pointLights[i].{position, ambient, diffuse, specular, constant, linear, quadratic}`.
-- Cada `SpotLight` incrementa `u_numSpotLights` y rellena `u_spotLights[i]` incluyendo `direction`, `cutOff` y `outerCutOff`.
-- Cada nodo con malla debe tener `material=Material(...)` para rellenar `u_material.*`.
-
-En `textured_mesh_lit.frag`, tanto `computePointLight` como `computeSpotLight` aplican la **atenuación cuadrática física**:
-
-$$\text{attenuation} = \frac{1.0}{k_c + k_l \cdot d + k_q \cdot d^2}$$
-
-donde $d = \|\text{light.position} - \text{fragPos}\|$. A mayor $k_q$ (`quadratic`), la luz muere más rápido con la distancia (en fogatas usamos `constant=1.0, linear=0.14, quadratic=0.05` para un halo cálido compacto; en la linterna `constant=1.0, linear=0.09, quadratic=0.025` para mayor alcance).
-
-### Los 4 cambios exactos hechos en [T3Mine/tarea3.frag](file:///c:/Users/Diego/Desktop/GráficaT3/T3Mine/tarea3.frag) respecto a `textured_mesh_lit.frag`
-
-| # | En `shaders/textured_mesh_lit.frag` (curso) | En tu `tarea3.frag` | Por qué se cambió |
-| :-: | :--- | :--- | :--- |
-| **1** | No tenía toggle de linterna | `uniform bool u_toggleLight = true;` y `if (u_toggleLight && u_numSpotLights > 0 ...)` | Exactamente tu lógica de `tarea2.frag` para prender/apagar la linterna con la tecla `F`. |
-| **2** | `float theta = dot(lightDir, normalize(light.direction));` con `clamp(...)` (nota: `lightDir` apuntaba *hacia* la luz, al revés de la dirección física del foco) | `vec3 lightToFragment = normalize(fragPos - light.position);`<br>`float angle = dot(lightToFragment, normalize(light.direction));`<br>`float intensity = smoothstep(light.outerCutOff, light.cutOff, angle);` | Es **literal tu fórmula de `tarea2.frag`**: ahora `light.direction` apunta en el mismo sentido físico que sale la luz y `smoothstep` suaviza los bordes del cono. |
-| **3** | `float diff = max(dot(normal, lightDir), 0.0f);` en `PointLight` y `SpotLight` | `float diff = abs(dot(normal, lightDir));` | Los billboards son planos 2D con una sola normal hacia `+Z`. Con `max(..., 0.0)`, si una fogata o la linterna quedaba detrás de un árbol (`z` menor), el producto punto daba negativo y el árbol se veía totalmente negro. `abs(dot)` ilumina ambas caras del plano en 360°. |
-| **4** | `if (texel.a < 0.5) discard;` | `if (texel.a < 0.1) discard;` | Mantiene el umbral de transparencia `0.1` especificado para el proyecto, descartando los píxeles vacíos antes de escribir en el Z-buffer. |
-
-### Cómo funciona el apuntado 360° con el mouse (`update_lights` en [slender.py](file:///c:/Users/Diego/Desktop/GráficaT3/T3Mine/slender.py#L216-L232))
-1. En `mySceneGraph.py` ([línea 102](file:///c:/Users/Diego/Desktop/GráficaT3/T3Mine/myUtils/mySceneGraph.py#L102)), `get_forward(node)` rota el vector `[0, 0, 1]` con `rotationZ @ rotationY(yaw) @ rotationX(rx)`. Eso produce `[sin(yaw)*cos(rx), -sin(rx), cos(yaw)*cos(rx)]`.
-2. Como `top_camera` sigue al jugador con offset `[0, 4.5, 3.8]` y `pitch = -50°`, el jugador proyecta justo en el **centro de la pantalla `(width/2, height/2)`**.
-3. Entonces, al mover el mouse (`on_mouse_motion`), el vector en pantalla desde el jugador al cursor es:
-   ```python
-   dx = controller.mouse_x - controller.width / 2.0
-   dz = -(controller.mouse_y - controller.height / 2.0)  # +Y en pantalla es -Z en el mundo
-   yaw = float(np.arctan2(dx, dz))
-   ```
-   Como `arctan2(dx, dz)` entrega el ángulo completo en $[-\pi, \pi]$, `sin(yaw)` apunta en `dx` y `cos(yaw)` apunta en `dz` → **360° exactos**.
-4. Ponemos `rotation = [0.18, yaw, 0.0]` (esos `0.18 rad ≈ 10°` en X inclinan el haz un poco hacia abajo para iluminar bien el suelo delante tuyo).
-5. **Por qué `"flashlight"` se cuelga de `"root"` y no como hija directa de `"player"`:** el nodo `"player"` tiene `scale.x = ±1` (al girar izq/der) y `rotation.x = -36°` (inclinación del billboard). Si la linterna heredara esa matriz del padre, al mirar a la izquierda el haz se invertiría y apuntaría hacia el cielo/suelo en ángulo raro. Sincronizar `world["flashlight"]["position"] = player_pos + [0, 0.9, 0]` evita ese problema con 1 sola línea.
+### Cómo funciona y qué adaptamos
+1. **`init_colliders()` ([slender.py](file:///home/arre/Documents/GraficaT3/horrorGame/slender.py#L280-L304)):**
+   - Crea una caja `AABB` para el jugador (`±0.35`), una para cada tronco de los 24 árboles (`±0.45`, más angosta que la copa para poder caminar bajo las hojas) y una para cada casa.
+   - **Decisión en casas (`z_max = 0.25`):** como las casas están inclinadas `-40°` hacia `-Z`, su fachada apoya en `z = 0`. Dejar el frente de la caja en `+0.25` evita chocar con un muro invisible frente a la puerta.
+2. **`resolve_collisions()` ([slender.py](file:///home/arre/Documents/GraficaT3/horrorGame/slender.py#L340-L385)):**
+   - Se ejecuta justo después de `update_player()` y antes de `update_camera()` para que la cámara no vibre al chocar.
+   - Calcula `d1 = obs.min - player_col.max` y `d2 = obs.max - player_col.min` igual que en `aux10/P5.py`.
+   - **Mejora respecto a `aux10/P5.py`:** en vez de comparar `norm(d1)` vs `norm(d2)` (que falla en esquinas de cajas rectangulares anchas como las casas), elegimos el empuje más corto en `X` (`pen_x`) y en `Z` (`pen_z`) por separado, y empujamos al jugador solo en el eje de menor penetración. Así se desliza suave por paredes y esquinas sin saltos.
+3. **`update_notes()` ([slender.py](file:///home/arre/Documents/GraficaT3/horrorGame/slender.py#L389-L412)):**
+   - Hace flotar las 8 notas con `sin()` en `Y`.
+   - Chequea la distancia euclidiana en XZ con `distancia_xz(player_pos, note["position"]) < 1.2`.
+   - Al recogerla, oculta la nota con `scale = [0, 0, 0]` y suma `notes_collected`. Al llegar a `8/8` cambia `game_state = "VICTORIA"`.
 
 ---
 
-## 7. Colisiones AABB y Recolección de 8 Notas (`slender.py` y `t3.py`)
+## 6. IA del Enemigo (`Summoner`), Zonas Seguras y Reinicio
 
-### Fuentes en el curso / T2
-- **Motor de colisiones docente:** [T3Mine/utils/colliders.py](file:///c:/Users/Diego/Desktop/GráficaT3/T3Mine/utils/colliders.py) (`AABB` y `CollisionManager`, sin modificar).
-- **Resolución de empuje por mínima penetración:** `MyCam.resolve_collision` en `CC3501/auxiliares2026-1/aux10/P5.py` (líneas 96–119, también embebido en `PLAN.md`).
-- **Ocultado de entidades recolectadas/destruidas:** `scale = [0, 0, 0]` de tu `invaders.py` (Tarea 2).
-
-### Cómo funcionaba originalmente en `utils/colliders.py` y `aux10/P5.py`
-1. `AABB(name, min, max)` guarda un tamaño local (`minSize`, `maxSize`) y al llamar `set_position(pos)` desplaza la caja a `min = pos + minSize` y `max = pos + maxSize`.
-2. `detect_collision_with_aabb(other)` prueba solapamiento simultáneo en los 3 ejes (`X`, `Y`, `Z`).
-3. `CollisionManager` almacena todas las cajas; `check_collision("player")` retorna la lista de nombres de todos los obstáculos con los que se solapa `"player"`.
-4. En `aux10/P5.py`, para sacar al jugador del obstáculo se calculaban las dos distancias de salida opuestas:
-   ```python
-   d1 = collider.min - self.collider.max   # vector de salida hacia el lado negativo (-X, -Y, -Z)
-   d2 = collider.max - self.collider.min   # vector de salida hacia el lado positivo (+X, +Y, +Z)
-   ```
-   Luego `aux10/P5.py` elegía entre el vector `d1` completo o `d2` completo comparando `norm(d1) < norm(d2)`, y tomaba el eje de menor `abs(dist[i])`.
-
-### Qué adaptamos en `T3Mine/` y por qué
-1. **`init_colliders(controller)`** ([slender.py](file:///c:/Users/Diego/Desktop/GráficaT3/T3Mine/slender.py#L186-L209)):
-   - Registra `player` (`±0.35` en XZ, `y` en `[0, 1.4]`), los 24 troncos de árbol (`±0.45`, más angosto que la copa para poder pasar bajo el follaje) y las 2 casas (`[-hx, 0, -hz]` a `[hx, 2*hy, 0.25]`).
-   - **Por qué `z_max = 0.25` en casas:** las casas son billboards `GroundedSquare` inclinados `-40°` hacia `-Z` (su puerta/base apoya en `z = 0` y su techo cae hacia `-Z`). Dejar el frente en `+0.25` hace que el jugador se detenga justo en la fachada y no ante un muro invisible adelantado.
-2. **`resolve_collisions(world, controller)`** ([slender.py](file:///c:/Users/Diego/Desktop/GráficaT3/T3Mine/slender.py#L238-L275)):
-   - Se llama en `t3.py` justo después de `update_player()` y **antes** de `update_camera()` / `update_lights()` para evitar que la cámara o la linterna vibren al chocar contra un tronco o muro.
-   - **Mejora importante respecto a `aux10/P5.py` (esquinas de cajas rectangulares):** en `aux10/P5.py` comparar `norm(d1) < norm(d2)` funciona en cubos `1×1×1`, pero en una casa rectangular ancha (`5.0 × 1.25`), si entras rozando la esquina frontal-izquierda (`+Z` pequeño, `-X` grande), `norm(d1)` puede ser menor que `norm(d2)` y teletransportarte lateralmente en `X` en vez de empujarte suavemente por `+Z`.
-   - Solución en 2 líneas usando exactamente los mismos `d1` y `d2`: elegir el signo más corto **por cada eje de forma independiente** y luego empujar por el eje menor:
-     ```python
-     pen_x = d1[0] if abs(d1[0]) < abs(d2[0]) else d2[0]
-     pen_z = d1[2] if abs(d1[2]) < abs(d2[2]) else d2[2]
-     ```
-   - Así el jugador se desliza limpiamente por las paredes y esquinas de cualquier casa o árbol sin teletransportes, y además solo resolvemos en el plano horizontal `(X, Z)` (sin empujarlo hacia el cielo en `Y`).
-3. **`update_notes(world, controller)`** ([slender.py](file:///c:/Users/Diego/Desktop/GráficaT3/T3Mine/slender.py#L278-L304)):
-   - Anima cada nota no recogida con levitación senoidal `y = 0.25 + 0.12 * sin(time * 3 + i)` para que destaque al iluminarla.
-   - Mide la **distancia euclidiana** en el plano XZ: `np.linalg.norm(player_xz - note_xz) < 1.2`.
-   - Al recogerla: marca `collected = True`, oculta el nodo con `scale = [0, 0, 0]` (idéntico a tu T2), incrementa `controller.notes_collected` y al llegar a `8/8` cambia `controller.game_state = "VICTORIA"` (congelando el movimiento del jugador).
+### Cómo funciona `update_enemy()` ([slender.py](file:///home/arre/Documents/GraficaT3/horrorGame/slender.py#L416-L511))
+Máquina de estados simple basada en distancias euclidianas (`distancia_xz`) en el plano XZ:
+1. **Zonas seguras en fogatas (`safe_radius = 4.0`):** si el jugador está dentro de `4.0` unidades de una fogata (`in_safe_zone = True`) o el enemigo pisa cerca del fuego (`< 4.5`), el enemigo pasa a **`HUYENDO`** y retrocede alejándose de la fogata. Cuando ya está lejos (`>= 9.0`), espera en **`ACECHANDO`**.
+2. **Captura (`GAME_OVER`):** fuera de zona segura, si `dist_player < 0.9`, el juego pasa a `"GAME_OVER"`.
+3. **Persecución con tensión progresiva (`PERSIGUIENDO`):**
+   - `speed = 2.6 + 0.30 * notes_collected` (el jugador corre a `6.0`, así que siempre puedes escapar, pero con más notas la presión sube).
+   - `detect_radius = 14.0 + 2.5 * notes_collected` (a medida que juntas notas, te detecta desde más lejos).
+   - Cambia entre las animaciones `enemy_walk` y `enemy_idle` y voltea su sprite con `scale.x` según si camina a izquierda o derecha.
+4. **Reinicio (`reset_game`, tecla `R`):** devuelve al jugador a `(0, 0, 0)` (y sincroniza su AABB), al enemigo a `(8, 0, -8)`, restaura las 8 notas y vuelve a `game_state = "JUGANDO"`.
 
 ---
 
-## 8. IA del Summoner, Zonas Seguras en Fogatas y Reinicio (`slender.py` y `t3.py`)
+## 7. Cinemática con Curva de Bézier (`2.5 pts` — Hardcore) y HUD 2D
 
-### Fuentes y nivel de procedencia
-- **Animación y espejado horizontal (`enemy_idle` / `enemy_walk`, `scale.x`):** mismo patrón de Nivel 1 (`crear_animacion` + `update_player`) adaptado desde tu Tarea 2.
-- **Distancias euclidianas (`np.linalg.norm`):** matemática vectorial estándar usada en todo `CC3501` (`utils/colliders.py`, `aux10/P5.py`).
-- **Máquina de estados finitos (`update_enemy`) y `reset_game`:** lógica de juego de Nivel 3 (Política IS), mantenida en funciones simples al estilo `invaders.py`.
+*Componente oficial de `Tarea3.pdf`: **Trayectorias Curvas (Bézier / Splines)** (Hardcore, 2.5 pts).*
 
-### Cómo funciona `update_enemy()` ([slender.py](file:///c:/Users/Diego/Desktop/GráficaT3/T3Mine/slender.py#L308-L398))
-En cada frame mientras `game_state == "JUGANDO"`, evalúa las distancias euclidianas en el plano XZ en orden de prioridad:
-1. **Repulsión de fogatas (Zonas Seguras):**
-   - Si el jugador está dentro de `safe_radius = 4.0` de cualquiera de las 3 fogatas, se marca `controller.in_safe_zone = True`.
-   - Si el Summoner entra dentro de `safe_radius + 0.5` (`4.5`) de alguna fogata, o si el jugador está en zona segura y el Summoner está a menos de `9.0` unidades de esa fogata, cambia a **`HUYENDO`** y retrocede por el vector normalizado `enemy_xz - cf_xz` (`speed * 1.15`). Si ya está lejos (`>= 9.0`), espera en **`ACECHANDO`** en la oscuridad.
-2. **Captura (`GAME_OVER`):**
-   - Fuera de zona segura, si `‖player_xz - enemy_xz‖ < 0.9`, cambia `controller.game_state = "GAME_OVER"` y detiene la partida.
-3. **Persecución con tensión progresiva (`PERSIGUIENDO` vs `ACECHANDO`):**
-   - `speed = 2.6 + 0.30 * notes_collected` (el jugador corre a `6.0`, así que siempre es justo pero cada nota aumenta la presión).
-   - `detect_radius = 14.0 + 2.5 * notes_collected` (al inicio puedes evitarlo a distancia; con más notas te detecta desde casi todo el bosque).
-   - Si se mueve, cambia `world["enemy"]["mesh"]` a `enemy_walk` y ajusta `scale.x` según el signo de `move_xz[0]`; si está quieto en `ACECHANDO`, muestra `enemy_idle`.
+### De dónde viene
+- `bezierCurve(t, P0, P1, P2, P3)` copiada de [aux11/P1.py](file:///home/arre/Documents/GraficaT3/CC3501/auxiliares2026-1/aux11/P1.py#L54-L55).
+- HUD 2D con `pyglet.text.Label` y `glDisable(GL_DEPTH_TEST)` copiado de [aux10/P4.py](file:///home/arre/Documents/GraficaT3/CC3501/auxiliares2026-1/aux10/P4.py#L191-L286).
 
-### Cómo funciona `reset_game()` ([slender.py](file:///c:/Users/Diego/Desktop/GráficaT3/T3Mine/slender.py#L401-L426))
-Al presionar la tecla **`R`** (`on_key_press` en [t3.py](file:///c:/Users/Diego/Desktop/GráficaT3/T3Mine/t3.py#L243-L245)), devuelve al jugador a `(0, 0, 0)` (sincronizando su AABB en `collision_manager`), al Summoner a `(8, 0, -8)`, restaura las 8 notas (`collected = False`, escala `[0.75, 0.75, 1.0]`) y deja `notes_collected = 0` y `game_state = "JUGANDO"`.
+### Cómo funciona en nuestro juego
+1. **`update_cinematic()` ([slender.py](file:///home/arre/Documents/GraficaT3/horrorGame/slender.py#L564-L576)):**
+   - Al abrir el juego, `game_state` parte en `"CINEMATICA"` y avanza `cinematic_t` de `0.0` a `1.0` en 6 segundos (saltable con `SPACE`).
+   - En cada frame evalúa la curva cúbica de Bézier:
+     $$B(t) = (1-t)^3 P_0 + 3t(1-t)^2 P_1 + 3t^2(1-t) P_2 + t^3 P_3$$
+     y asigna ese punto 3D a `top_camera.position`.
+   - **Decisión clave de `P3`:** `P0 = [-10, 11.5, 13.5]` parte en una vista aérea del bosque, `P1` y `P2` curvan el recorrido por el aire, y **`P3 = [0.0, 4.5, 3.8]`** es exactamente la misma posición que usa `update_camera()` al jugar. Así, cuando `t` llega a `1.0`, la cámara engancha con el jugador **sin ningún salto brusco**.
+2. **`init_hud()` y `draw_hud()` ([slender.py](file:///home/arre/Documents/GraficaT3/horrorGame/slender.py#L580-L701)):**
+   - En `on_draw()` primero dibujamos el mundo 3D con `glEnable(GL_DEPTH_TEST)` y `world.draw()`, y después `draw_hud()` hace `glDisable(GL_DEPTH_TEST)` para dibujar los textos 2D encima.
+   - Muestra subtítulos de historia durante la cinemática, el contador `"NOTAS: X / 8"`, el aviso `"ZONA SEGURA"` al entrar a una fogata, los controles abajo y las pantallas de `"PAUSA"`, `"VICTORIA"` y `"GAME OVER"`.
 
 ---
 
-## 9. Cinemática Inicial con Curva de Bézier 3D y HUD 2D (`slender.py` y `t3.py`)
+## 8. Resumen Rápido de Decisiones (ideal para el Video)
 
-### Fuentes en el curso (`auxiliares2026-1`)
-- **Curva de Bézier cúbica 3D:** `bezierCurve(t, P0, P1, P2, P3)` en `CC3501/auxiliares2026-1/aux11/P1.py` (líneas 54–55 y 156–183).
-- **HUD 2D sobre escena 3D:** `pyglet.text.Label` + `glDisable(GL_DEPTH_TEST)` tras `world.draw()` en `CC3501/auxiliares2026-1/aux10/P4.py` (líneas 191–200 y 280–286).
-
-### Cómo funcionaban originalmente en el curso
-1. En `aux11/P1.py`, la función `bezierCurve(t, P0, P1, P2, P3)` evalúa la fórmula cúbica de Bernstein para un parámetro $t \in [0, 1]$:
-   $$B(t) = (1-t)^3 P_0 + 3t(1-t)^2 P_1 + 3t^2(1-t) P_2 + t^3 P_3$$
-   En el auxiliar avanzaban `t += dt * velocidad` y asignaban el punto 3D resultante a `world["pelota"]["position"]`.
-2. En `aux10/P4.py`, creaban una etiqueta `pyglet.text.Label(...)` y en `on_draw()` primero dibujaban la escena 3D con `glEnable(GL_DEPTH_TEST)` y `world.draw()`, y luego desactivaban el Z-buffer (`glDisable(GL_DEPTH_TEST)`) para dibujar el texto 2D encima.
-
-### Qué adaptamos en `T3Mine/` y por qué
-1. **`bezierCurve()` y `update_cinematic()`** ([slender.py](file:///c:/Users/Diego/Desktop/GráficaT3/T3Mine/slender.py#L435-L464)):
-   - Copiamos `bezierCurve` tal cual de `aux11/P1.py` y aplicamos el resultado a **`top_camera.position`** durante los primeros 6 segundos (`game_state == "CINEMATICA"`, avanzando `cinematic_t += dt / 6.0`).
-   - Elegimos 4 puntos de control 3D:
-     - `P0 = [-10.0, 11.5, 13.5]`: plano aéreo amplio sobre el bosque, fogatas y casa.
-     - `P1 = [12.0, 9.5, 4.0]` y `P2 = [5.0, 6.0, 10.5]`: curva en arco que barre la escena hacia la derecha y baja progresivamente.
-     - `P3 = [0.0, 4.5, 3.8]`: coincide exactamente con el offset de `update_camera()`, por lo que al llegar `t = 1.0` la transición a `"JUGANDO"` es continua sin saltos.
-   - Al inicializar `t3.py`, llamamos `update_cinematic(top_camera, controller)` con `dt = 0` para que el primer cuadro ya parta en `P0` sin parpadeo. Presionar **`SPACE`** salta directo a `"JUGANDO"`.
-   - Cumple el componente **Hardcore (`+2.5 pts`)** *"Trayectorias Curvas (Bézier / Splines)"* de `Tarea3.pdf`.
-2. **`init_hud()` y `draw_hud()`** ([slender.py](file:///c:/Users/Diego/Desktop/GráficaT3/T3Mine/slender.py#L467-L586)):
-   - Reutiliza el mismo patrón de `aux10/P4.py` (`pyglet.text.Label` + `glDisable(GL_DEPTH_TEST)` tras `world.draw()`).
-   - Muestra subtítulos de lore en 3 fases durante `"CINEMATICA"` + aviso `"Presiona SPACE para saltar"`; durante `"JUGANDO"` muestra `"NOTAS: X / 8"`, controles abajo y `"ZONA SEGURA"` cuando `controller.in_safe_zone` es `True`; y carteles centrales en `"PAUSA"`, `"VICTORIA"` y `"GAME OVER"`.
-
----
-
-## 10. Checklist Rápido para Defensa Oral / Corrección
-
-- **¿Cómo logras múltiples luces simultáneas?** `DirectionalLight` (noche) + `SpotLight` (linterna 360° móvil) + 3 `PointLight` (fogatas fijas con flicker) + `PointLight` halo cercano al jugador, todas evaluadas en el mismo `main()` de `tarea3.frag` y gestionadas por `SceneGraph`.
-- **¿Cómo funciona la atenuación cuadrática?** Fórmula `1.0 / (constant + linear * d + quadratic * d^2)` calculada por fragmento en `computePointLight` y `computeSpotLight` a partir de `length(light.position - fragPos)`.
-- **¿Cómo detectas y resuelves colisiones?** Con `CollisionManager` y `AABB` de `utils/colliders.py` (detección discreta en árboles y casas) + respuesta por eje de mínima penetración en XZ (`pen_x` vs `pen_z`), y distancia euclidiana (`np.linalg.norm`) para recolectar las 8 notas.
-- **¿Por qué usaste `discard` además de `GL_BLEND`?** Porque con `GL_DEPTH_TEST` activo, un píxel con `alpha = 0` igual escribiría en el Z-buffer y taparía árboles o enemigos que estén detrás; `discard` evita que ese fragmento escriba color **ni** profundidad.
-- **¿Cómo haces la cinemática inicial?** Con `bezierCurve(t, P0, P1, P2, P3)` (copiada de `aux11/P1.py`) moviendo `top_camera.position` durante 6 segundos hasta `P3 = [0, 4.5, 3.8]`, donde engancha sin saltos con la cámara de juego.
+| En T2 / Auxiliares era... | En `ASHLIGHT - THE EIGHT NOTES` decidí hacer... | Por qué |
+| :--- | :--- | :--- |
+| Un solo `atlas.png` y cubos 3D (`shapes.Cube`) | Estilo 2.5D pixel art con varios sprite sheets y `GroundedSquare` (base en `y = 0`) | Para que todos los personajes, árboles y fogatas queden apoyados en el piso al escalar o inclinarlos `-36°` hacia la cámara |
+| Animación estática (1 textura fija por enemigo en T2) | Lista de `Model` (uno por cuadro) intercambiando `world[nodo]["mesh"]` en `update()` + `cull_face=False` | Reutiliza el mismo enfoque simple de T2 sin shaders complejos, y `cull_face=False` permite girar sprites con `scale.x` negativo |
+| En `textured_mesh_lit.frag` difusa `max(dot, 0)` y `discard < 0.5` | `abs(dot)` bilateral + `discard < 0.1` + `u_toggleLight` y `smoothstep` de T2 | Los planos 2D necesitan recibir luz por delante y detrás, y `discard` evita que los píxeles transparentes tapen objetos detrás en el Z-buffer |
+| Mouse en modo exclusivo rotando cámara primera persona | Cursor libre con `np.arctan2(dx, dz)` rotando la `SpotLight` en 360° | En cámara 2.5D fija el jugador siempre está al centro de la pantalla, así la linterna sigue exactamente donde apuntas |
+| `resolve_collision` en `aux10/P5.py` comparando `norm(d1)` vs `norm(d2)` | Comparar `pen_x` y `pen_z` por separado y empujar por el eje menor | Evita saltos en las esquinas de cajas rectangulares anchas (las casas) y desliza suave contra los muros |
+| `bezierCurve` moviendo una pelota en `aux11/P1.py` | `bezierCurve` moviendo la cámara en una cinemática inicial hasta `P3 = [0, 4.5, 3.8]` | Muestra el bosque desde arriba al empezar y termina exactamente sobre el jugador sin corte brusco |

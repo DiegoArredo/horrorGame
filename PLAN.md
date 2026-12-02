@@ -1,6 +1,6 @@
 # PLAN.md — Hoja de Ruta y Referencias del Curso (`T3Mine`)
 
-Meta: **7.0 (nota máxima)** en Tarea 3 CC3501 ("Slender?": Survival Horror 2.5D Pixel Art).
+Meta: **7.0 (nota máxima)** en Tarea 3 CC3501 ("ASHLIGHT - THE EIGHT NOTES": Survival Horror 2.5D Pixel Art).
 
 ## 1. Desglose de Pauta Oficial (`Tarea3.pdf` — mínimo 6.0 pts + 1.0 base = 7.0)
 
