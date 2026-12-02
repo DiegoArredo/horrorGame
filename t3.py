@@ -31,30 +31,31 @@ class Controller(Window):
         self.up = False
         self.down = False
 
+        # Pipeline y diccionario de texturas
         self.pipeline = None
         self.textures = {}
 
-        # Listas de objetos del mapa (se llenan en init_mapa)
+        # Listas de objetos del mapa
         self.campfires = []
         self.houses = []
         self.notes = []
         self.trees = []
 
-        # Colisiones y progreso de partida (Etapa C)
+        # Colisiones y estado del juego
         self.collision_manager = None
         self.notes_collected = 0
         self.game_state = "CINEMATICA"
 
-        # IA del Summoner y zonas seguras en fogatas (Etapa D)
+        # Estado del enemigo y zona segura
         self.enemy_state = "ACECHANDO"
         self.enemy_direction = 1
         self.in_safe_zone = False
 
-        # Cinemática inicial (curva de Bézier) y HUD 2D (Etapa E)
+        # Tiempo de la cinematica inicial y textos del HUD
         self.cinematic_t = 0.0
         self.hud = {}
 
-        # Dirección horizontal del jugador (1 = derecha, -1 = izquierda)
+        # Direccion del jugador (1 derecha, -1 izquierda)
         self.direction = 1
 
         # Variable para pausa
@@ -63,26 +64,26 @@ class Controller(Window):
         # Variable para el dt
         self.dt = 0
 
-        # Variable para el toggle de la luz (tecla F) y posición del mouse para linterna 360°
+        # Toggle de luz (tecla F) y posicion del mouse para la linterna
         self.light = True
         self.mouse_x = WIDTH / 2.0
-        self.mouse_y = HEIGHT * 0.75  # parte apuntando hacia adelante (-Z)
+        self.mouse_y = HEIGHT * 0.75
 
 
 if __name__ == "__main__":
 
-    controller = Controller(WIDTH, HEIGHT, "Slender?")
+    controller = Controller(WIDTH, HEIGHT, "ASHLIGHT - THE EIGHT NOTES")
 
-    # Inicializa shaders y diccionario controller.textures (slender.py)
+    # Inicializa el pipeline y carga todas las texturas
     init_controller(controller)
 
-    # Cámara 2.5D inclinada 50° mirando hacia abajo desde atrás del jugador
+    # Camara 2.5D inclinada 50 grados siguiendo al jugador
     top_camera = MyCam(np.array([0.0, 4.5, 3.8]))
     top_camera.pitch = -np.radians(50.0)
     top_camera.resize(WIDTH, HEIGHT)
     top_camera.update()
 
-    # --- 0. PISO (shapes.Square oficial acostado en XZ, tile oscuro (1, 4) de tileset.png 11x7) ---
+    # Geometria del suelo usando shapes.Square y el tile de tierra de tileset.png
     ground_mesh = Model(
         shapes.Square["position"],
         get_sprite_uv(col=1, gl_row=4, cols=11, rows=7),
@@ -90,49 +91,27 @@ if __name__ == "__main__":
         normal_data=shapes.Square["normal"],
     )
 
-    # --- 1. MESH BASE (imágenes completas sin recorte: casas, etc.) ---
-    base_mesh = Model(
-        GroundedSquare["position"],
-        GroundedSquare["uv"],
-        index_data=GroundedSquare["indices"],
-        normal_data=GroundedSquare["normal"],
-    )
-
-    # Models estáticos recortados desde sus sprite sheets (1 cuadro fijo)
-    tree_mesh = Model(
-        GroundedSquare["position"],
-        get_sprite_uv(col=0, gl_row=3, cols=16, rows=4),
-        index_data=GroundedSquare["indices"],
-        normal_data=GroundedSquare["normal"],
-    )
-    note_mesh = Model(
-        GroundedSquare["position"],
-        get_sprite_uv(col=0, gl_row=15, cols=14, rows=25),
-        index_data=GroundedSquare["indices"],
-        normal_data=GroundedSquare["normal"],
-    )
-
-    # Animación de las 3 fogatas (Custom Fires-Mild.png: 12 cols x 1 fila)
+    # Animaciones de fogatas, jugador y enemigo (lista de Model, uno por cuadro)
     campfire_frames = crear_animacion(12, 1, gl_row=0, num_frames=12, pipeline=controller.pipeline)
 
-    # --- 2. MODELS DEL PERSONAJE PRINCIPAL (player_sheet.png: 12 cols x 2 filas, 24x32) ---
-    # Idle = fila 1 (arriba en OpenGL, 12 cuadros), Walk = fila 0 (abajo, 12 cuadros)
     player_idle = crear_animacion(12, 2, gl_row=1, num_frames=12, pipeline=controller.pipeline)
     player_walk = crear_animacion(12, 2, gl_row=0, num_frames=12, pipeline=controller.pipeline)
 
-    # --- 3. MODELS DEL ENEMIGO (enemy_sheet.png: 6 cols x 2 filas, 24x44) ---
-    # Idle = fila 1 (arriba en OpenGL, 6 cuadros), Move = fila 0 (abajo, 6 cuadros)
     enemy_idle = crear_animacion(6, 2, gl_row=1, num_frames=6, pipeline=controller.pipeline)
     enemy_walk = crear_animacion(6, 2, gl_row=0, num_frames=6, pipeline=controller.pipeline)
 
-    # Material mate base requerido por shaders/textured_mesh_lit.frag (como en aux10/P5.py)
-    mat = Material(ambient=[1.0, 1.0, 1.0], diffuse=[1.0, 1.0, 1.0], specular=[0.05, 0.05, 0.05], shininess=8.0)
+    # Material base para los objetos con iluminacion
+    mat = Material(
+        ambient=[1.0, 1.0, 1.0],
+        diffuse=[1.0, 1.0, 1.0],
+        specular=[0.05, 0.05, 0.05],
+        shininess=8.0,
+    )
 
-    # El grafo de escena oficial del curso, con su cámara por defecto
-    # Orden: primero luces (night_light, flashlight, player_light, campfires) y luego el resto del mundo
+    # Grafo de escena (primero se agregan las luces y luego los objetos)
     world = SceneGraph(top_camera)
 
-    # 1. Luz direccional nocturna casi negra (no se ve al enemigo sin alumbrarlo)
+    # Luz direccional nocturna muy tenue
     world.add_node(
         "night_light",
         light=DirectionalLight(
@@ -144,7 +123,7 @@ if __name__ == "__main__":
         rotation=[-np.pi / 4, 0.0, 0.0],
     )
 
-    # 2. Linterna 360° blanca fuerte y de largo alcance (estilo T2)
+    # Linterna del jugador (SpotLight apuntada con el mouse)
     world.add_node(
         "flashlight",
         light=SpotLight(
@@ -162,7 +141,7 @@ if __name__ == "__main__":
         rotation=[0.18, np.pi, 0.0],
     )
 
-    # 2b. Luz puntual corta alrededor del jugador (ilumina al propio personaje y notas cercanas)
+    # Luz puntual corta alrededor del jugador para poder verlo en la oscuridad
     world.add_node(
         "player_light",
         light=PointLight(
@@ -177,10 +156,10 @@ if __name__ == "__main__":
         position=[0.0, 0.9, 0.45],
     )
 
-    # 3. Grupo de fogatas (cada una llevará su PointLight cálida en init_mapa)
+    # Nodo padre de las fogatas
     world.add_node("campfires")
 
-    # Jugador (cull_face=False para poder voltear con scale.x negativo)
+    # Nodo del jugador
     world.add_node(
         "player",
         mesh=player_idle[0],
@@ -193,7 +172,7 @@ if __name__ == "__main__":
         cull_face=False,
     )
 
-    # Piso horizontal: shapes.Square nace vertical en XY, así que se rota -90° en X para acostarlo en XZ
+    # Nodo del suelo (rotado -90 grados en X para quedar horizontal)
     world.add_node(
         "ground",
         mesh=ground_mesh,
@@ -205,18 +184,13 @@ if __name__ == "__main__":
         scale=[60.0, 60.0, 1.0],
     )
 
-    # Genera fogatas (+ PointLights), casas, 8 notas y 24 árboles en el grafo (slender.py)
-    meshes = {
-        "base": base_mesh,
-        "tree": tree_mesh,
-        "campfire": campfire_frames[0],
-        "note": note_mesh,
-    }
-    init_mapa(world, controller, meshes)
+    # Crea fogatas, casas, notas, arboles, colliders y HUD
+    init_mapa(world, controller, campfire_frames)
     init_colliders(controller)
     init_hud(controller)
     update_cinematic(top_camera, controller)
 
+    # Nodo del enemigo
     world.add_node(
         "enemy",
         mesh=enemy_idle[0],
@@ -231,25 +205,25 @@ if __name__ == "__main__":
 
     world.update()
 
-    # ============================= on_key_press ============================
+    # Controles de teclado al presionar
     @controller.event
     def on_key_press(symbol, modifiers):
 
-        # Pausar con "p"
+        # Pausar con P
         if symbol == key.P:
             controller.paused = not controller.paused
 
-        # Toggle de luz con "f"
+        # Prender/apagar linterna con F
         if symbol == key.F:
             controller.light = not controller.light
 
-        # Saltar cinemática inicial con "space"
+        # Saltar cinematica inicial con SPACE
         if symbol == key.SPACE and controller.game_state == "CINEMATICA":
             controller.cinematic_t = 1.0
             controller.game_state = "JUGANDO"
             update_camera(top_camera, 0, world)
 
-        # Reiniciar partida con "r"
+        # Reiniciar partida con R
         if symbol == key.R:
             reset_game(world, controller)
 
@@ -265,7 +239,7 @@ if __name__ == "__main__":
         if symbol == key.S or symbol == key.DOWN:
             controller.down = True
 
-    # ============================ on_key_release ============================
+    # Controles de teclado al soltar
     @controller.event
     def on_key_release(symbol, modifiers):
 
@@ -281,12 +255,13 @@ if __name__ == "__main__":
         if symbol == key.S or symbol == key.DOWN:
             controller.down = False
 
+    # Posicion del mouse para apuntar la linterna
     @controller.event
     def on_mouse_motion(x, y, dx, dy):
         controller.mouse_x = x
         controller.mouse_y = y
 
-    # ============================ update() ============================
+    # Actualizacion por frame
     def update(dt):
         if controller.paused:
             return
@@ -294,10 +269,11 @@ if __name__ == "__main__":
         controller.time += dt
         controller.dt = dt
 
-        # Cinemática inicial (curva de Bézier) vs partida activa
         if controller.game_state == "CINEMATICA":
             update_cinematic(top_camera, controller)
-            world["enemy"]["mesh"] = enemy_idle[int(controller.time * 8) % len(enemy_idle)]
+            frame_enemigo = int(controller.time * 8) % len(enemy_idle)
+            world["enemy"]["mesh"] = enemy_idle[frame_enemigo]
+
         elif controller.game_state == "JUGANDO":
             update_player(world, controller)
             resolve_collisions(world, controller)
@@ -305,27 +281,32 @@ if __name__ == "__main__":
             if controller.game_state == "JUGANDO":
                 update_enemy(world, controller, enemy_idle, enemy_walk)
             update_camera(top_camera, dt, world)
+
         else:
-            world["enemy"]["mesh"] = enemy_idle[int(controller.time * 8) % len(enemy_idle)]
+            frame_enemigo = int(controller.time * 8) % len(enemy_idle)
+            world["enemy"]["mesh"] = enemy_idle[frame_enemigo]
             update_camera(top_camera, dt, world)
 
         update_lights(world, controller)
 
-        # Toggle de linterna para el fragment shader (igual que en tarea2.py)
+        # Toggle de luz para el fragment shader
         controller.pipeline.use()
         controller.pipeline["u_toggleLight"] = controller.light
 
-        # Animación del jugador (walk si se mueve y está jugando, idle si está quieto)
-        se_mueve = (controller.game_state == "JUGANDO") and (
-            controller.left or controller.right or controller.up or controller.down
-        )
-        if se_mueve:
+        # Animacion del jugador (camina si se esta moviendo en partida)
+        esta_caminando = False
+        if controller.game_state == "JUGANDO":
+            if controller.left or controller.right or controller.up or controller.down:
+                esta_caminando = True
+
+        if esta_caminando:
             frames = player_walk
         else:
             frames = player_idle
-        world["player"]["mesh"] = frames[int(controller.time * 10) % len(frames)]
+        frame_jugador = int(controller.time * 10) % len(frames)
+        world["player"]["mesh"] = frames[frame_jugador]
 
-        # Animación del fuego de las 3 fogatas (desfasadas entre sí)
+        # Animacion de las 3 fogatas
         for i in range(len(controller.campfires)):
             cf = controller.campfires[i]
             idx_cf = (int(controller.time * 10) + i * 4) % len(campfire_frames)
@@ -333,21 +314,19 @@ if __name__ == "__main__":
 
         world.update()
 
-    # ============================ on_draw() ============================
+    # Dibujado por frame
     @controller.event
     def on_draw():
-
         glClearColor(0.01, 0.01, 0.015, 1.0)
         controller.clear()
 
         glEnable(GL_DEPTH_TEST)
-
         glEnable(GL_BLEND)
-
         glBlendFunc(
             GL_SRC_ALPHA,
             GL_ONE_MINUS_SRC_ALPHA
         )
+
         world.draw()
         draw_hud(controller)
 

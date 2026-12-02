@@ -10,10 +10,8 @@ from utils.drawables import Material, Model, PointLight, Texture
 from utils.helpers import init_pipeline
 
 
-# ============================ PRIMITIVA DE SPRITES ============================
-
-# Igual a utils.shapes.Square, pero subido 0.5 en Y para que los pies queden en y = 0.
-# Así al escalar o inclinar cualquier sprite, su base sigue apoyada en el suelo.
+# Cuadrado vertical igual a shapes.Square pero con la base en y = 0 (en vez de -0.5)
+# Asi los sprites quedan apoyados en el suelo al escalarlos o inclinarlos
 GroundedSquare = {
     'position': [
         -0.5, 0.0, 0.0,
@@ -32,46 +30,65 @@ GroundedSquare = {
 }
 
 
+# Calcula la distancia euclidiana entre dos posiciones en el plano horizontal XZ
 def distancia_xz(pos1, pos2):
-    """Calcula la distancia euclidiana en el plano horizontal (X, Z)."""
     dx = pos1[0] - pos2[0]
     dz = pos1[2] - pos2[2]
     return np.sqrt(dx * dx + dz * dz)
 
 
-# ============================ INICIALIZACIÓN ============================
-
+# Inicializa el pipeline de shaders y carga todas las texturas del juego
 def init_controller(controller):
-    """Inicializa el pipeline de shaders y el diccionario de texturas pixel art."""
     root = os.path.dirname(__file__)
-    tex_dir = os.path.join(root, "assets", "textures")
-    controller.pipeline = init_pipeline(
-        os.path.join(root, "tarea3.vert"),
-        os.path.join(root, "tarea3.frag"),
+    tex_dir = root + "/assets/textures/"
+
+    controller.pipeline = init_pipeline(root + "/tarea3.vert", root + "/tarea3.frag")
+
+    controller.textures["tileset"] = Texture(
+        tex_dir + "Top Down Tileset (map)/tileset.png",
+        minFilterMode=GL_NEAREST,
+        maxFilterMode=GL_NEAREST,
+    )
+    controller.textures["warden"] = Texture(
+        tex_dir + "player_sheet.png",
+        minFilterMode=GL_NEAREST,
+        maxFilterMode=GL_NEAREST,
+    )
+    controller.textures["summoner"] = Texture(
+        tex_dir + "enemy_sheet.png",
+        minFilterMode=GL_NEAREST,
+        maxFilterMode=GL_NEAREST,
+    )
+    controller.textures["tree1"] = Texture(
+        tex_dir + "Trees (map)/Animated Trees/Blood Tree 1 Sprite Sheet 112x128.png",
+        minFilterMode=GL_NEAREST,
+        maxFilterMode=GL_NEAREST,
+    )
+    controller.textures["tree2"] = Texture(
+        tex_dir + "Trees (map)/Animated Trees/Blood Tree 2 Sprite Sheet 128x96.png",
+        minFilterMode=GL_NEAREST,
+        maxFilterMode=GL_NEAREST,
+    )
+    controller.textures["campfire"] = Texture(
+        tex_dir + "Custom Fires/Wood Base Fires/Orange/Custom Fires-Mild.png",
+        minFilterMode=GL_NEAREST,
+        maxFilterMode=GL_NEAREST,
+    )
+    controller.textures["items"] = Texture(
+        tex_dir + "Animated Items & collects/16x16 spritesheet.png",
+        minFilterMode=GL_NEAREST,
+        maxFilterMode=GL_NEAREST,
+    )
+    controller.textures["house"] = Texture(
+        tex_dir + "Top Down Tileset (map)/Pre-Built Homes/Pre-built house 1.png",
+        minFilterMode=GL_NEAREST,
+        maxFilterMode=GL_NEAREST,
     )
 
-    def cargar_tex(ruta_rel):
-        return Texture(
-            os.path.join(tex_dir, ruta_rel),
-            minFilterMode=GL_NEAREST,
-            maxFilterMode=GL_NEAREST,
-        )
 
-    controller.textures = {
-        "tileset":  cargar_tex(os.path.join("Top Down Tileset (map)", "tileset.png")),
-        "warden":   cargar_tex("player_sheet.png"),
-        "summoner": cargar_tex("enemy_sheet.png"),
-        "tree1":    cargar_tex(os.path.join("Trees (map)", "Animated Trees", "Blood Tree 1 Sprite Sheet 112x128.png")),
-        "tree2":    cargar_tex(os.path.join("Trees (map)", "Animated Trees", "Blood Tree 2 Sprite Sheet 128x96.png")),
-        "campfire": cargar_tex(os.path.join("Custom Fires", "Wood Base Fires", "Orange", "Custom Fires-Mild.png")),
-        "items":    cargar_tex(os.path.join("Animated Items & collects", "16x16 spritesheet.png")),
-        "house":    cargar_tex(os.path.join("Top Down Tileset (map)", "Pre-Built Homes", "Pre-built house 1.png")),
-    }
-
-
+# Busca una posicion aleatoria (x, z) que no choque con los objetos ya colocados
 def buscar_pos(ocupados, radio, limite=22.0):
-    """Elige una posición libre (x, z) sin chocar con nada ya colocado en `ocupados`."""
-    for _ in range(100):
+    for intento in range(100):
         x = np.random.uniform(-limite, limite)
         z = np.random.uniform(-limite, limite)
 
@@ -92,30 +109,46 @@ def buscar_pos(ocupados, radio, limite=22.0):
     return 0.0, limite
 
 
-def init_mapa(world, controller, meshes, seed=None):
-    """
-    Genera el bosque en el grafo de escena (mismo patrón modular de init_enemies en T2):
-      - 3 fogatas (colgadas en el grupo `campfires`, creado antes del suelo)
-      - 2 casas abandonadas (Pre-built house 1.png)
-      - 8 notas coleccionables
-      - 24 árboles (Blood Tree 1 y 2)
-    Con seed=None cada partida genera un mapa distinto; pasa un int para repetirlo.
-    """
-    if seed is not None:
-        np.random.seed(seed)
-
+# Crea el mapa en el grafo de escena: 3 fogatas, 2 casas, 8 notas y 24 arboles
+def init_mapa(world, controller, campfire_frames):
     pipe = controller.pipeline
     tex = controller.textures
     tilt = -np.radians(36.0)
 
-    # Zona libre inicial alrededor del jugador en (0, 0) y del enemigo en (8, -8)
-    ocupados = [(0.0, 0.0, 4.0), (8.0, -8.0, 2.5)]
-    mat = Material(ambient=[1.0, 1.0, 1.0], diffuse=[1.0, 1.0, 1.0], specular=[0.05, 0.05, 0.05], shininess=8.0)
+    # Meshes estaticos del mapa
+    base_mesh = Model(
+        GroundedSquare["position"],
+        GroundedSquare["uv"],
+        index_data=GroundedSquare["indices"],
+        normal_data=GroundedSquare["normal"],
+    )
+    tree_mesh = Model(
+        GroundedSquare["position"],
+        get_sprite_uv(col=0, gl_row=3, cols=16, rows=4),
+        index_data=GroundedSquare["indices"],
+        normal_data=GroundedSquare["normal"],
+    )
+    note_mesh = Model(
+        GroundedSquare["position"],
+        get_sprite_uv(col=0, gl_row=15, cols=14, rows=25),
+        index_data=GroundedSquare["indices"],
+        normal_data=GroundedSquare["normal"],
+    )
 
-    # --- 1. FOGATAS (3 Zonas Seguras con PointLight cálida + atenuación cuadrática) ---
+    # Guardamos espacio libre alrededor del jugador (0, 0) y del enemigo (8, -8)
+    ocupados = [(0.0, 0.0, 4.0), (8.0, -8.0, 2.5)]
+    mat = Material(
+        ambient=[1.0, 1.0, 1.0],
+        diffuse=[1.0, 1.0, 1.0],
+        specular=[0.05, 0.05, 0.05],
+        shininess=8.0,
+    )
+
+    # 1. Fogatas (3 zonas seguras, cada una con su luz puntual y su sprite)
     controller.campfires = []
     for i in range(3):
         cx, cz = buscar_pos(ocupados, radio=3.8, limite=18.0)
+
         cf_light = PointLight(
             ambient=[0.03, 0.01, 0.0],
             diffuse=[1.6, 0.75, 0.20],
@@ -124,6 +157,7 @@ def init_mapa(world, controller, meshes, seed=None):
             linear=0.55,
             quadratic=0.65,
         )
+
         world.add_node(f"campfire_{i}", attach_to="campfires", position=[cx, 0.0, cz])
         world.add_node(
             f"campfire_light_{i}",
@@ -135,7 +169,7 @@ def init_mapa(world, controller, meshes, seed=None):
         world.add_node(
             f"campfire_sprite_{i}",
             attach_to=f"campfire_{i}",
-            mesh=meshes["campfire"],
+            mesh=campfire_frames[0],
             texture=tex["campfire"],
             material=mat,
             pipeline=pipe,
@@ -143,6 +177,7 @@ def init_mapa(world, controller, meshes, seed=None):
             scale=[1.4, 1.5, 1.0],
             cull_face=False,
         )
+
         controller.campfires.append({
             "name": f"campfire_{i}",
             "sprite": f"campfire_sprite_{i}",
@@ -151,15 +186,16 @@ def init_mapa(world, controller, meshes, seed=None):
             "safe_radius": 4.0,
         })
 
-    # --- 2. CASAS ABANDONADAS (2) ---
+    # 2. Casas abandonadas (2)
     world.add_node("houses")
     controller.houses = []
     for i in range(2):
         hx, hz = buscar_pos(ocupados, radio=4.5, limite=20.0)
+
         world.add_node(
             f"house_{i}",
             attach_to="houses",
-            mesh=meshes["base"],
+            mesh=base_mesh,
             texture=tex["house"],
             material=mat,
             pipeline=pipe,
@@ -168,21 +204,23 @@ def init_mapa(world, controller, meshes, seed=None):
             scale=[5.6, 2.55, 1.0],
             cull_face=False,
         )
+
         controller.houses.append({
             "name": f"house_{i}",
             "position": np.array([hx, 0.0, hz]),
             "half_size": np.array([2.5, 1.0, 1.0]),
         })
 
-    # --- 3. NOTAS COLECCIONABLES (8) ---
+    # 3. Notas coleccionables (8)
     world.add_node("notes")
     controller.notes = []
     for i in range(8):
         nx, nz = buscar_pos(ocupados, radio=2.2, limite=21.0)
+
         world.add_node(
             f"note_{i}",
             attach_to="notes",
-            mesh=meshes["note"],
+            mesh=note_mesh,
             texture=tex["items"],
             material=mat,
             pipeline=pipe,
@@ -191,17 +229,19 @@ def init_mapa(world, controller, meshes, seed=None):
             scale=[0.75, 0.75, 1.0],
             cull_face=False,
         )
+
         controller.notes.append({
             "name": f"note_{i}",
             "position": np.array([nx, 0.25, nz]),
             "collected": False,
         })
 
-    # --- 4. BOSQUE DE ÁRBOLES (24 Blood Trees) ---
+    # 4. Arboles del bosque (24)
     world.add_node("trees")
     controller.trees = []
     for i in range(24):
         tx, tz = buscar_pos(ocupados, radio=2.2, limite=24.0)
+
         if i % 2 == 0:
             t_tex = tex["tree1"]
             bw = 3.5
@@ -219,7 +259,7 @@ def init_mapa(world, controller, meshes, seed=None):
         world.add_node(
             f"tree_{i}",
             attach_to="trees",
-            mesh=meshes["tree"],
+            mesh=tree_mesh,
             texture=t_tex,
             material=mat,
             pipeline=pipe,
@@ -228,6 +268,7 @@ def init_mapa(world, controller, meshes, seed=None):
             scale=[bw * flip, bh, 1.0],
             cull_face=False,
         )
+
         controller.trees.append({
             "name": f"tree_{i}",
             "position": np.array([tx, 0.0, tz]),
@@ -235,26 +276,23 @@ def init_mapa(world, controller, meshes, seed=None):
         })
 
 
+# Crea las cajas de colision (AABB) para el jugador, los arboles y las casas
 def init_colliders(controller):
-    """
-    Registra las cajas AABB del jugador, los 24 troncos de árboles y las 2 casas
-    en un CollisionManager del curso (utils/colliders.py, como en aux10/P4 y P5).
-    """
     manager = colliders.CollisionManager()
 
-    # AABB del jugador alineada a los pies (y = 0..1.4)
+    # Caja del jugador
     player_box = colliders.AABB("player", [-0.35, 0.0, -0.35], [0.35, 1.4, 0.35])
     player_box.set_position([0.0, 0.0, 0.0])
     manager.add_collider(player_box)
 
-    # AABB de los troncos de árboles (±trunk_half en XZ)
+    # Cajas de los troncos de arboles
     for tree in controller.trees:
         h = tree["trunk_half"]
         box = colliders.AABB(tree["name"], [-h, 0.0, -h], [h, 2.0, h])
         box.set_position(tree["position"])
         manager.add_collider(box)
 
-    # AABB de las casas (en Z va de -hz a +0.25 porque el billboard se inclina -40° hacia -Z)
+    # Cajas de las casas
     for house in controller.houses:
         hx = house["half_size"][0]
         hy = house["half_size"][1]
@@ -266,10 +304,8 @@ def init_colliders(controller):
     controller.collision_manager = manager
 
 
-# ============================ ACTUALIZACIÓN POR FRAME ============================
-
+# Mueve al jugador en el plano XZ segun las teclas WASD/Flechas
 def update_player(world, controller):
-    """Actualiza posición (X, Z) y dirección del jugador con WASD (estilo update_ship de T2)."""
     dx = 0.0
     dz = 0.0
 
@@ -300,11 +336,8 @@ def update_player(world, controller):
     world["player"]["scale"] = np.array([1.0 * controller.direction, 1.4, 1.0])
 
 
+# Revisa colisiones AABB del jugador contra arboles y casas y lo empuja hacia afuera
 def resolve_collisions(world, controller):
-    """
-    Detección y respuesta discreta AABB por eje de mínima penetración en XZ
-    (basado en aux10/P5.py usando utils/colliders.py).
-    """
     manager = controller.collision_manager
     if manager is None:
         return
@@ -318,14 +351,16 @@ def resolve_collisions(world, controller):
     player_col = manager["player"]
     for nombre in colisiones:
         obs = manager[nombre]
-        if obs is None or not obs.detect_collision(player_col):
+        if obs is None:
+            continue
+        if not obs.detect_collision(player_col):
             continue
 
-        # Penetración hacia ambos lados en cada eje (igual que en aux10/P5.py)
+        # Distancias de salida por cada lado
         d1 = obs.min - player_col.max
         d2 = obs.max - player_col.min
 
-        # Elegimos el empuje más corto en X y el empuje más corto en Z
+        # Elegimos el empuje mas corto en X y en Z
         if abs(d1[0]) < abs(d2[0]):
             pen_x = d1[0]
         else:
@@ -336,7 +371,7 @@ def resolve_collisions(world, controller):
         else:
             pen_z = d2[2]
 
-        # Corregimos solo el eje con menor penetración
+        # Empujamos solo en el eje de menor penetracion
         desplz = np.zeros(3)
         if abs(pen_x) < abs(pen_z):
             desplz[0] = pen_x
@@ -350,11 +385,8 @@ def resolve_collisions(world, controller):
         player_col.set_position(player_pos)
 
 
+# Hace flotar las notas y revisa si el jugador esta cerca para recogerlas
 def update_notes(world, controller):
-    """
-    Anima la levitación de las 8 notas y chequea recolección por distancia euclidiana.
-    Al recoger una nota se oculta con scale = [0, 0, 0] (igual que enemigos en T2).
-    """
     player_pos = world["player"]["position"]
 
     for i in range(len(controller.notes)):
@@ -362,13 +394,13 @@ def update_notes(world, controller):
         if note["collected"]:
             continue
 
-        # Levitación suave en Y para destacar la nota bajo la luz
+        # Movimiento arriba y abajo con seno
         nx = note["position"][0]
         nz = note["position"][2]
         nuevo_y = 0.25 + 0.12 * np.sin(controller.time * 3.0 + i)
         world[note["name"]]["position"] = np.array([nx, nuevo_y, nz])
 
-        # Chequeo por distancia euclidiana en el plano XZ
+        # Si el jugador esta a menos de 1.2 unidades, recoge la nota
         if distancia_xz(player_pos, note["position"]) < 1.2:
             note["collected"] = True
             world[note["name"]]["scale"] = np.array([0.0, 0.0, 0.0])
@@ -380,42 +412,30 @@ def update_notes(world, controller):
                 print("VICTORIA! Recogiste las 8 notas. Presiona R para jugar de nuevo.")
 
 
+# Actualiza el comportamiento del enemigo (acecha, persigue, huye de fogatas o atrapa al jugador)
 def update_enemy(world, controller, enemy_idle, enemy_walk):
-    """
-    Máquina de estados finitos del Summoner (Slenderman):
-      - ACECHANDO    : espera fuera del radio de detección o fuera de la zona segura.
-      - PERSIGUIENDO : avanza hacia el jugador con velocidad creciente según notas recogidas.
-      - HUYENDO      : retrocede alejándose del fuego si el jugador entra en una zona segura
-                       o si el propio enemigo se acerca demasiado a una fogata.
-      - GAME_OVER    : captura al jugador cuando la distancia euclidiana < 0.9.
-    """
     player_pos = world["player"]["position"]
     enemy_pos = world["enemy"]["position"]
     ex = enemy_pos[0]
     ez = enemy_pos[2]
 
-    # 1. Revisar si el jugador está dentro del radio seguro de alguna fogata
+    # 1. Revisar si el jugador esta en una zona segura (cerca de una fogata)
     fogata_jugador = None
     for cf in controller.campfires:
         if distancia_xz(player_pos, cf["position"]) <= cf["safe_radius"]:
             fogata_jugador = cf
             break
 
-    estaba_seguro = controller.in_safe_zone
     controller.in_safe_zone = (fogata_jugador is not None)
-    if controller.in_safe_zone and not estaba_seguro:
-        print("Entraste a ZONA SEGURA (fogata).")
-    elif not controller.in_safe_zone and estaba_seguro:
-        print("Saliste de la zona segura.")
 
-    # 2. Revisar si el enemigo se acercó demasiado a alguna fogata
+    # 2. Revisar si el enemigo se acerco demasiado a alguna fogata
     fogata_enemigo = None
     for cf in controller.campfires:
         if distancia_xz(enemy_pos, cf["position"]) < cf["safe_radius"] + 0.5:
             fogata_enemigo = cf
             break
 
-    # 3. Parámetros de dificultad progresiva según notas recogidas (0..8)
+    # 3. Velocidad y distancia de deteccion aumentan con cada nota recogida
     speed = 2.6 + 0.30 * controller.notes_collected
     detect_radius = 14.0 + 2.5 * controller.notes_collected
     dist_player = distancia_xz(player_pos, enemy_pos)
@@ -423,9 +443,9 @@ def update_enemy(world, controller, enemy_idle, enemy_walk):
     move_x = 0.0
     move_z = 0.0
 
-    # 4. Transiciones de estado
+    # 4. Elegir que hace el enemigo en este frame
     if fogata_enemigo is not None:
-        # El enemigo pisó cerca del fuego: huye alejándose de esa fogata
+        # El enemigo esta muy cerca de una fogata, asi que se aleja
         controller.enemy_state = "HUYENDO"
         dx = ex - fogata_enemigo["position"][0]
         dz = ez - fogata_enemigo["position"][2]
@@ -437,7 +457,7 @@ def update_enemy(world, controller, enemy_idle, enemy_walk):
             move_x = speed
 
     elif fogata_jugador is not None:
-        # El jugador está protegido por la fogata: si el enemigo está cerca (< 9.0) huye, si no acecha
+        # El jugador esta protegido por la fogata: si el enemigo esta cerca huye, si no espera
         dx = ex - fogata_jugador["position"][0]
         dz = ez - fogata_jugador["position"][2]
         dist_cf = np.sqrt(dx * dx + dz * dz)
@@ -452,14 +472,15 @@ def update_enemy(world, controller, enemy_idle, enemy_walk):
             controller.enemy_state = "ACECHANDO"
 
     elif dist_player < 0.9:
-        # Captura del jugador -> GAME OVER
+        # El enemigo atrapo al jugador
         controller.game_state = "GAME_OVER"
-        world["enemy"]["mesh"] = enemy_idle[int(controller.time * 8) % len(enemy_idle)]
+        frame_idle = int(controller.time * 8) % len(enemy_idle)
+        world["enemy"]["mesh"] = enemy_idle[frame_idle]
         print("GAME OVER! Te atrapo el Summoner. Presiona R para reiniciar.")
         return
 
     elif dist_player <= detect_radius:
-        # Persigue al jugador
+        # El enemigo persigue al jugador
         controller.enemy_state = "PERSIGUIENDO"
         dx = player_pos[0] - ex
         dz = player_pos[2] - ez
@@ -471,7 +492,7 @@ def update_enemy(world, controller, enemy_idle, enemy_walk):
     else:
         controller.enemy_state = "ACECHANDO"
 
-    # 5. Aplicar desplazamiento, volteo horizontal y animación correspondiente
+    # 5. Mover al enemigo y actualizar su sprite
     if move_x != 0.0 or move_z != 0.0:
         nuevo_x = np.clip(ex + move_x * controller.dt, -27.0, 27.0)
         nuevo_z = np.clip(ez + move_z * controller.dt, -27.0, 27.0)
@@ -481,14 +502,17 @@ def update_enemy(world, controller, enemy_idle, enemy_walk):
             controller.enemy_direction = 1
         elif move_x < 0:
             controller.enemy_direction = -1
+
         world["enemy"]["scale"] = np.array([1.1 * controller.enemy_direction, 2.0, 1.0])
-        world["enemy"]["mesh"] = enemy_walk[int(controller.time * 9) % len(enemy_walk)]
+        frame_walk = int(controller.time * 9) % len(enemy_walk)
+        world["enemy"]["mesh"] = enemy_walk[frame_walk]
     else:
-        world["enemy"]["mesh"] = enemy_idle[int(controller.time * 8) % len(enemy_idle)]
+        frame_idle = int(controller.time * 8) % len(enemy_idle)
+        world["enemy"]["mesh"] = enemy_idle[frame_idle]
 
 
+# Reinicia jugador, enemigo, notas y estado de la partida (tecla R)
 def reset_game(world, controller):
-    """Reinicia posición del jugador, Summoner, las 8 notas y estado de partida (tecla R)."""
     world["player"]["position"] = np.array([0.0, 0.0, 0.0])
     controller.direction = 1
     world["player"]["scale"] = np.array([1.0, 1.4, 1.0])
@@ -519,15 +543,15 @@ def reset_game(world, controller):
     print("Partida reiniciada!")
 
 
+# Mantiene la camara siguiendo al jugador desde arriba y atras
 def update_camera(camera, dt, world):
-    """Mantiene la cámara inclinada siguiendo al jugador (como en T2)."""
     player_pos = world["player"]["position"]
     camera.position = player_pos + np.array([0.0, 4.5, 3.8])
     camera.update()
 
 
+# Curva de Bezier cubica 3D
 def bezierCurve(t, P0, P1, P2, P3):
-    """Curva de Bézier cúbica 3D (copiada de aux11/P1.py)."""
     return (
         P0 * pow(1 - t, 3)
         + P1 * 3 * t * pow(1 - t, 2)
@@ -536,12 +560,8 @@ def bezierCurve(t, P0, P1, P2, P3):
     )
 
 
+# Mueve la camara por una curva de Bezier al inicio del juego hasta llegar al jugador
 def update_cinematic(camera, controller):
-    """
-    Cinemática inicial in-engine (~6s, saltable con SPACE):
-    recorre una curva de Bézier cúbica 3D sobre el bosque y aterriza
-    exactamente en la posición de cámara de juego [0.0, 4.5, 3.8].
-    """
     controller.cinematic_t += controller.dt / 6.0
     if controller.cinematic_t >= 1.0:
         controller.cinematic_t = 1.0
@@ -556,86 +576,85 @@ def update_cinematic(camera, controller):
     camera.update()
 
 
+# Crea las etiquetas de texto 2D para el HUD
 def init_hud(controller):
-    """Crea las etiquetas 2D del HUD usando pyglet.text.Label (como en aux10/P4.py)."""
     w = controller.width
     h = controller.height
-    controller.hud = {
-        "notes": pyglet.text.Label(
-            text="NOTAS: 0 / 8",
-            font_name="Arial",
-            font_size=20,
-            x=20,
-            y=h - 20,
-            anchor_x="left",
-            anchor_y="top",
-            color=(255, 255, 255, 255),
-        ),
-        "safe": pyglet.text.Label(
-            text="ZONA SEGURA",
-            font_name="Arial",
-            font_size=18,
-            x=w // 2,
-            y=h - 20,
-            anchor_x="center",
-            anchor_y="top",
-            color=(255, 200, 100, 255),
-        ),
-        "controls": pyglet.text.Label(
-            text="WASD: Mover | Mouse: Linterna | F: Luz | P: Pausa | R: Reiniciar",
-            font_name="Arial",
-            font_size=12,
-            x=20,
-            y=18,
-            anchor_x="left",
-            anchor_y="bottom",
-            color=(190, 190, 190, 210),
-        ),
-        "lore": pyglet.text.Label(
-            text="",
-            font_name="Arial",
-            font_size=20,
-            x=w // 2,
-            y=75,
-            anchor_x="center",
-            anchor_y="bottom",
-            color=(235, 235, 235, 255),
-        ),
-        "skip": pyglet.text.Label(
-            text="Presiona SPACE para saltar",
-            font_name="Arial",
-            font_size=13,
-            x=w // 2,
-            y=35,
-            anchor_x="center",
-            anchor_y="bottom",
-            color=(180, 180, 180, 220),
-        ),
-        "center_title": pyglet.text.Label(
-            text="",
-            font_name="Arial",
-            font_size=42,
-            x=w // 2,
-            y=h // 2 + 30,
-            anchor_x="center",
-            anchor_y="center",
-            color=(255, 255, 255, 255),
-        ),
-        "center_sub": pyglet.text.Label(
-            text="",
-            font_name="Arial",
-            font_size=18,
-            x=w // 2,
-            y=h // 2 - 25,
-            anchor_x="center",
-            anchor_y="center",
-            color=(220, 220, 220, 255),
-        ),
-    }
+
+    controller.hud["notes"] = pyglet.text.Label(
+        text="NOTAS: 0 / 8",
+        font_name="Arial",
+        font_size=20,
+        x=20,
+        y=h - 20,
+        anchor_x="left",
+        anchor_y="top",
+        color=(255, 255, 255, 255),
+    )
+    controller.hud["safe"] = pyglet.text.Label(
+        text="ZONA SEGURA",
+        font_name="Arial",
+        font_size=18,
+        x=w // 2,
+        y=h - 20,
+        anchor_x="center",
+        anchor_y="top",
+        color=(255, 200, 100, 255),
+    )
+    controller.hud["controls"] = pyglet.text.Label(
+        text="WASD: Mover | Mouse: Linterna | F: Luz | P: Pausa | R: Reiniciar",
+        font_name="Arial",
+        font_size=12,
+        x=20,
+        y=18,
+        anchor_x="left",
+        anchor_y="bottom",
+        color=(190, 190, 190, 210),
+    )
+    controller.hud["lore"] = pyglet.text.Label(
+        text="",
+        font_name="Arial",
+        font_size=20,
+        x=w // 2,
+        y=75,
+        anchor_x="center",
+        anchor_y="bottom",
+        color=(235, 235, 235, 255),
+    )
+    controller.hud["skip"] = pyglet.text.Label(
+        text="Presiona SPACE para saltar",
+        font_name="Arial",
+        font_size=13,
+        x=w // 2,
+        y=35,
+        anchor_x="center",
+        anchor_y="bottom",
+        color=(180, 180, 180, 220),
+    )
+    controller.hud["center_title"] = pyglet.text.Label(
+        text="",
+        font_name="Arial",
+        font_size=42,
+        x=w // 2,
+        y=h // 2 + 30,
+        anchor_x="center",
+        anchor_y="center",
+        color=(255, 255, 255, 255),
+    )
+    controller.hud["center_sub"] = pyglet.text.Label(
+        text="",
+        font_name="Arial",
+        font_size=18,
+        x=w // 2,
+        y=h // 2 - 25,
+        anchor_x="center",
+        anchor_y="center",
+        color=(220, 220, 220, 255),
+    )
 
 
+# Dibuja los textos del HUD encima de la escena 3D
 def draw_hud(controller):
-    """Dibuja el HUD 2D sobre la escena 3D con glDisable(GL_DEPTH_TEST) (aux10/P4.py)."""
     hud = controller.hud
     if not hud:
         return
@@ -653,7 +672,6 @@ def draw_hud(controller):
         hud["skip"].draw()
         return
 
-    # HUD principal durante partida y pantallas finales
     hud["notes"].text = f"NOTAS: {controller.notes_collected} / {len(controller.notes)}"
     hud["notes"].draw()
 
@@ -667,12 +685,14 @@ def draw_hud(controller):
             hud["center_sub"].text = "Presiona P para continuar"
             hud["center_title"].draw()
             hud["center_sub"].draw()
+
     elif controller.game_state == "VICTORIA":
         hud["center_title"].text = "VICTORIA"
         hud["center_title"].color = (140, 255, 160, 255)
         hud["center_sub"].text = "Recogiste las 8 notas - Presiona R para jugar de nuevo"
         hud["center_title"].draw()
         hud["center_sub"].draw()
+
     elif controller.game_state == "GAME_OVER":
         hud["center_title"].text = "GAME OVER"
         hud["center_title"].color = (255, 80, 80, 255)
@@ -681,33 +701,28 @@ def draw_hud(controller):
         hud["center_sub"].draw()
 
 
+# Actualiza posicion/rotacion de la linterna con el mouse y el parpadeo de las fogatas
 def update_lights(world, controller):
-    """
-    Actualiza la linterna 360° hacia el cursor del mouse y el parpadeo de las fogatas.
-    Como el jugador está centrado en la pantalla, el vector desde el centro de la ventana
-    al cursor (dx, -dy) da directamente el ángulo yaw en 360° sobre el plano XZ.
-    """
     player_pos = world["player"]["position"]
+
+    # Vector desde el centro de la ventana hacia el cursor del mouse
     dx = controller.mouse_x - controller.width / 2.0
-    dz = -(controller.mouse_y - controller.height / 2.0)  # arriba en pantalla = -Z
+    dz = -(controller.mouse_y - controller.height / 2.0)
     yaw = np.arctan2(dx, dz)
 
-    # Posición de la linterna y del halo cercano alrededor del jugador
     world["flashlight"]["position"] = player_pos + np.array([0.0, 0.9, 0.0])
     world["flashlight"]["rotation"] = np.array([0.18, yaw, 0.0])
     world["player_light"]["position"] = player_pos + np.array([0.0, 0.9, 0.45])
 
-    # Parpadeo suave (flicker) en la intensidad cálida de las 3 fogatas
+    # Parpadeo suave en la luz de las fogatas
     for i in range(len(controller.campfires)):
         cf = controller.campfires[i]
         pulso = 1.0 + 0.15 * np.sin(controller.time * 7.5 + i * 2.1)
         cf["light"].diffuse = np.array([1.6 * pulso, 0.75 * pulso, 0.20 * pulso])
 
 
-# ============================ HELPERS DE SPRITES Y CÁMARA ============================
-
+# Calcula las coordenadas UV de una celda dentro de un sprite sheet de cols x rows
 def get_sprite_uv(col, gl_row, cols, rows):
-    """Versión general de get_atlas_uv (T2) para cualquier sprite sheet de cols x rows."""
     dx = 1.0 / cols
     dy = 1.0 / rows
     return [
@@ -718,8 +733,8 @@ def get_sprite_uv(col, gl_row, cols, rows):
     ]
 
 
+# Crea una lista de Model (un cuadro por frame) y los sube a la GPU
 def crear_animacion(cols, rows, gl_row, num_frames, pipeline):
-    """Crea la lista de Model (1 por cuadro) usando GroundedSquare, ya subidos a GPU."""
     frames = []
     for col in range(num_frames):
         uv = get_sprite_uv(col, gl_row, cols, rows)
@@ -734,6 +749,7 @@ def crear_animacion(cols, rows, gl_row, num_frames, pipeline):
     return frames
 
 
+# Camara heredada de FreeCamera (misma base que Tarea 2)
 class MyCam(FreeCamera):
     def __init__(self, position=np.array([0, 0, 0]), camera_type="perspective"):
         super().__init__(position, camera_type)
